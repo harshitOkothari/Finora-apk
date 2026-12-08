@@ -1,0 +1,91 @@
+# Builds the Android app (APK) on GitHub's computers. Nothing to install on your own PC.
+# Finora runs fully on the phone, so there is nothing to host and no settings to add.
+# Run it from the "Actions" tab ("Build Android APK" -> "Run workflow"), or it runs by itself whenever you push to main.
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python (Finora's money logic is Python and is packed into the app)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare the Android SDK (GitHub's computers already have it installed)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build the APK
+        id: build
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --console=plain -PverCode=${{ github.run_number }} 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: What went wrong (shown on the run's main page when the build fails)
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          {
+            echo "## The APK build failed"
+            echo "Copy everything in the box below and send it. It is the real reason."
+            echo '```'
+            (grep -n -B3 -A30 "What went wrong" build.log || tail -80 build.log) | head -110
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=APK build failed::$(grep -m1 -A1 'What went wrong' build.log | tail -1)"
+
+      - name: Keep the full build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Build-log
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: Name the file
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/Finora.apk
+          ls -l dist
+
+      - name: Keep a copy on this run's page
+        uses: actions/upload-artifact@v4
+        with:
+          name: Finora-apk
+          path: dist/Finora.apk
+
+      - name: Publish on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Finora build ${{ github.run_number }}
+          body: |
+            Download **Finora.apk** below and open it on your Android phone.
+            Everything runs on the phone. No server, no internet needed.
+          files: dist/Finora.apk

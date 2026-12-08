@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+def buildNumber = (project.findProperty('verCode') ?: '1').toString().toInteger()
+
+android {
+    namespace 'com.finora.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.finora.app'
+        minSdk 24
+        targetSdk 34
+        versionCode buildNumber
+        versionName '1.0'
+
+        // 64-bit and 32-bit phones. (Add 'x86_64' here only if you want to run it in the Android Studio emulator.)
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+
+        // Finora's money logic is Python and runs inside the app (Chaquopy). It lives in app/src/main/python.
+        python {
+            version '3.11'
+            pip {
+                install 'reportlab==4.2.5'
+                install 'pillow'
+                install 'chardet==5.2.0'
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // One fixed key signs every build, so a new APK installs over the old one and keeps your data on the phone.
+    // Keep your GitHub repository PRIVATE, because this key file lives in it.
+    signingConfigs {
+        release {
+            storeFile file('finora-release.keystore')
+            storePassword 'finora-2026-key'
+            keyAlias 'finora'
+            keyPassword 'finora-2026-key'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

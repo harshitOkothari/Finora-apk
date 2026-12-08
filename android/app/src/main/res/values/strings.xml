@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Finora</string>
+    <string name="quick_label">Finora Quick</string>
+    <string name="shortcut_quick">Quick add</string>
+    <string name="shortcut_quick_long">Add a payment in seconds</string>
+    <string name="tile_label">Quick add</string>
+    <string name="widget_sub">Tap to add a payment</string>
+    <string name="widget_desc">Add a payment right from your home screen</string>
+    <string name="shortcut_auto">Auto-add</string>
+    <string name="shortcut_auto_long">Auto-add the latest bank message</string>
+</resources>

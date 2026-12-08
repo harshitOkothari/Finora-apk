@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finora Quick</title><meta name="theme-color" content="#111214"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="q"><div class="qcard" id="qc"><div class="qhd"><span class="lg"><svg class="mark" width="26" height="26" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#111214"/><rect x=".5" y=".5" width="47" height="47" rx="12.5" fill="none" stroke="#fff" stroke-opacity=".14"/><path d="M19 35V16h14M19 25.5h11" stroke="#F3F3F1" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="35" cy="35" r="3.1" fill="#3DD6A5"/></svg><b>Quick add</b></span><button class="ib" onclick="finish()" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="qb"><p class="mu c" style="padding:30px 0">Loading…</p></div></div>
+<div id="toast"></div>
+<script src="/js/native.js"></script>
+<script>
+/* Small standalone card. Opened by the phone automation after a bank SMS, or from the "Finora Quick" home-screen app.
+   Your private key is stored on this phone the first time you open the link, so the home-screen app needs no login. */
+const $ = s => document.querySelector(s), P = new URLSearchParams(location.search);
+const KEY = 'local';          // on the phone there is no account to sign in to
+const CATS = ['Food & Dining', 'Shopping', 'Travel', 'Utilities', 'Bills & EMI', 'Health', 'Entertainment', 'Education', 'Others'];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = v => '₹' + Math.round(v || 0).toLocaleString('en-IN');
+const fmtAmt = v => { let s = String(v ?? '').replace(/[^\d.]/g, ''); if (!s) return ''; const d = s.indexOf('.'), i = (d < 0 ? s : s.slice(0, d)).replace(/^0+(?=\d)/, '').slice(0, 10), f = d < 0 ? null : s.slice(d + 1).replace(/\./g, '').slice(0, 2); return (i ? (+i).toLocaleString('en-IN') : '0') + (f === null ? '' : '.' + f); };
+const seg = (id, o, v) => `<div class="seg" id="${id}">${o.map(([k, l]) => `<button type="button" data-v="${k}" class="${String(k) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const segVal = id => { const b = $(`#${id} .on`); return b ? b.dataset.v : null; };
+const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 2400); };
+(() => { const m = localStorage.getItem('mode'); document.documentElement.dataset.theme = m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; })();
+const IN_APP = true, EDIT = +P.get('edit') || 0;
+if (IN_APP) { document.documentElement.classList.add('native'); document.body.classList.add('native'); document.body.addEventListener('click', e => { if (e.target === document.body) finish(); }); }
+document.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (b) { b.parentNode.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); b.parentNode.dispatchEvent(new Event('change')); } });
+document.addEventListener('input', e => { if (e.target.matches('.amt input')) e.target.value = fmtAmt(e.target.value); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const l = [...$('#qc').querySelectorAll('input')].filter(i => i.offsetParent), n = l.indexOf(e.target);
+  e.preventDefault(); if (n < l.length - 1) l[n + 1].focus(); else { const ok = $('[data-ok]'); if (ok && !ok.disabled) ok.click(); } });
+async function call(path, body) {
+  const r = await fetch('/api/q' + path + (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(KEY), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (!r.ok) { let d = 'Something went wrong'; try { d = (await r.json()).detail; } catch (e) {} throw new Error(d === 'bad key' ? 'This link is not valid. Open Finora, then Settings, then “Set up on this phone”.' : d); } return r.json(); }
+function finish() { if (window.FinoraApp && FinoraApp.close) { FinoraApp.close(); return; } window.close(); setTimeout(() => { location.href = '/'; }, 250); }
+const MODES = { spent: ['Paid to', 'Shop, app or person'], sent: ['Sent to', 'Friend’s name'], got: ['From', 'Who paid you'] };
+async function main() {
+  if (!KEY) return $('#qb').innerHTML = '<p class="mu c" style="padding:24px 0">Open this from Finora: Settings, then “Set up on this phone”.</p><button type="button" class="btn" onclick="FinoraApp.openMain()">Open Finora</button>';
+  let info, x = {}; try { info = await call('/info');
+    if (EDIT) { const l = await (await fetch('/api/transactions?limit=500')).json(), t = (Array.isArray(l) ? l : []).find(v => v.id === EDIT); if (t) x = { ...t, id: undefined, editId: t.id, person_hint: !!t.is_send }; }
+    else if (P.get('text')) x = await call('/parse?text=' + encodeURIComponent(P.get('text'))); else if (info.pending) x = info.pending; }
+  catch (e) { return $('#qb').innerHTML = `<p class="err c" style="padding:24px 0">${esc(e.message)}</p><button type="button" class="btn" onclick="FinoraApp.openMain()">Open Finora</button>`; }
+  const mode0 = x.type === 'credit' ? 'got' : x.person_hint ? 'sent' : 'spent', merchant0 = x.merchant || '';
+  let cat = x.category && x.category !== 'Others' ? x.category : '', touched = false, tm, psug = null, pNo = '';
+  $('#qb').innerHTML = `<h2 style="margin:6px 0 10px">${x.editId ? 'Edit payment' : x.amount ? 'New payment' : 'Add a payment'}</h2>${seg('q-mode', [['spent', 'Spent'], ['sent', 'Sent to friend'], ['got', 'Got money']], mode0)}
+    <label>Amount</label><div class="amt"><span>₹</span><input id="q-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${fmtAmt(x.amount)}"></div>
+    <label id="q-ml">${MODES[mode0][0]}</label><input id="q-mer" value="${esc(x.merchant)}" placeholder="${MODES[mode0][1]}" maxlength="60" autocomplete="off">
+    <div class="chips" id="q-chips">${(info.payees || []).slice(0, 5).map(p => `<button type="button" data-n="${esc(p.name)}" data-send="${p.is_send ? 1 : 0}">${esc(p.name)}</button>`).join('')}</div>
+    <div id="q-sug"></div><div id="q-pick"></div>
+    <div id="q-mw"><label>Paid by</label>${seg('q-meth', [['upi', 'UPI'], ['cash', 'Cash'], ['credit', 'Credit'], ['debit', 'Debit']], x.method || 'upi')}<div id="q-card"></div></div>
+    <div class="qfoot"><button class="btn" id="q-ok" data-ok>Save payment</button>${x.id ? '<button class="lnk" style="display:block;margin:12px auto 0" id="q-skip">Not a payment, discard</button>' : x.editId ? '<button class="lnk" style="display:block;margin:12px auto 0" id="q-skip">Delete this payment</button>' : ''}</div>`;
+  const mode = () => segVal('q-mode');
+  const sug = () => { const w = $('#q-sug'), mer = $('#q-mer').value.trim(); if (mode() !== 'spent') { w.innerHTML = ''; return; }
+    if (psug && psug.person && psug.for === mer.toLowerCase() && pNo !== psug.for && mer.length >= 3) {
+      w.innerHTML = `<div class="sug"><span><span>${psug.person_known ? esc(mer) + ' is in your People' : 'Looks like a person'}<small>Record this as money sent to ${esc(mer)}?</small></span></span><span class="sb"><button type="button" id="q-py">Yes, sent</button><button type="button" class="q2" id="q-pn">No</button></span></div>`;
+      $('#q-py').onclick = () => { const b = $('#q-mode [data-v="sent"]'); b.click(); }; $('#q-pn').onclick = () => { pNo = psug.for; sug(); }; return; }
+    if (!cat && mer.length < 2) { w.innerHTML = ''; return; }
+    w.innerHTML = `<div class="sug"><span><span>${esc(cat || 'Others')}<small>${cat ? 'Goes under this category' : 'No match yet, filed under Others'}</small></span></span><button type="button" id="q-chg">Change</button></div>`;
+    $('#q-chg').onclick = () => { $('#q-pick').innerHTML = `<div class="catpick">${seg('q-cat', CATS.map(c => [c, c]), cat || 'Others')}</div>`; $('#q-cat').onclick = e => { const b = e.target.closest('button'); if (b) { cat = b.dataset.v === 'Others' ? '' : b.dataset.v; touched = true; $('#q-pick').innerHTML = ''; sug(); } }; }; };
+  const cardRow = () => { const k = segVal('q-meth'), list = (info.cards || []).filter(c => c.kind === k), w = $('#q-card');
+    w.innerHTML = (k !== 'credit' && k !== 'debit') ? '' : list.length > 1 ? `<label>Which card</label>${seg('q-cardsel', list.map(c => [c.id, esc(c.name) + (c.last4 ? ' ••' + esc(c.last4) : '')]), x.card_id && list.some(c => c.id === x.card_id) ? x.card_id : list[0].id)}`
+      : list.length ? '' : `<p class="hint">No ${k} card yet. We will add a “${k[0].toUpperCase() + k.slice(1)} card” for you. Rename it later in Cards.</p>`; };
+  const draw = () => { const k = mode(); $('#q-ml').textContent = MODES[k][0]; $('#q-mer').placeholder = MODES[k][1]; $('#q-mw').style.display = k === 'got' ? 'none' : ''; $('#q-chips').style.display = k === 'got' ? 'none' : ''; sug(); cardRow(); };
+  $('#q-mode').addEventListener('change', draw); $('#q-meth').addEventListener('change', cardRow); draw();
+  $('#q-chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#q-mer').value = b.dataset.n; $('#q-mer').dispatchEvent(new Event('input')); };
+  $('#q-mer').addEventListener('input', () => { clearTimeout(tm); sug(); tm = setTimeout(async () => { const t = $('#q-mer').value.trim(); if (t.length < 2 || mode() !== 'spent') return;
+    try { const r = await call('/suggest?text=' + encodeURIComponent(t)); if ($('#q-mer').value.trim() !== t || mode() !== 'spent') return; psug = { ...r, for: t.toLowerCase() };
+      if (!touched && !(x.id && t === merchant0)) cat = r.known ? r.category : ''; sug(); } catch (e) {} }, 180); });
+  if (!x.amount) $('#q-amt').focus(); else $('#q-ok').focus();
+  $('#q-ok').onclick = async () => { const k = mode(), amount = parseFloat($('#q-amt').value.replace(/,/g, '')) || 0, who = $('#q-mer').value.trim(); if (!(amount > 0)) return toast('Enter an amount'); if (k === 'sent' && !who) return toast('Who did you send it to?');
+    const cs = $('#q-cardsel') ? +segVal('q-cardsel') : (x.card_id || null);
+    const b = { id: x.id || undefined, amount, merchant: who, method: k === 'got' ? 'upi' : segVal('q-meth'), card_id: cs, txn_date: x.id || x.editId ? x.txn_date : undefined, type: k === 'got' ? 'credit' : 'debit', is_send: k === 'sent', category: k === 'spent' ? cat : '' };
+    $('#q-ok').disabled = true;
+    try { if (x.editId) await fetch('/api/transactions/' + x.editId, { method: 'DELETE' }); await call('/save', b); $('#qb').innerHTML = `<div class="qdone"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div><h2>Saved</h2><p class="mu">${inr(amount)}${who ? ' · ' + esc(who) : ''}</p></div><button type="button" class="btn ghost" onclick="FinoraApp.openMain()">Open Finora</button>`; setTimeout(finish, 1300); }
+    catch (e) { toast(e.message); $('#q-ok').disabled = false; } };
+  const sk = $('#q-skip'); if (sk) sk.onclick = async () => { if (x.editId) await fetch('/api/transactions/' + x.editId, { method: 'DELETE' }); else await call('/discard', { id: x.id }); finish(); };
+}
+main();
+</script>
+</body>
+</html>

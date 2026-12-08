@@ -1,0 +1,24 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="quick_add"
+        android:shortcutLongLabel="@string/shortcut_quick_long"
+        android:shortcutShortLabel="@string/shortcut_quick">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.finora.app.QuickActivity"
+            android:targetPackage="com.finora.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="auto_add"
+        android:shortcutLongLabel="@string/shortcut_auto_long"
+        android:shortcutShortLabel="@string/shortcut_auto">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.finora.app.ScanActivity"
+            android:targetPackage="com.finora.app" />
+    </shortcut>
+</shortcuts>

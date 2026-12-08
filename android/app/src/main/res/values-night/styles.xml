@@ -1,0 +1,8 @@
+<resources>
+    <style name="MainTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/finora_bg</item>
+        <item name="android:statusBarColor">@color/finora_bg</item>
+        <item name="android:navigationBarColor">@color/finora_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
