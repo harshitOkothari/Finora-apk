@@ -28,7 +28,7 @@ The screens talk to the Python through `assets/js/native.js`. Every `/api/...` r
 
 ## Run the tests (optional, on a computer with Python 3.11+)
 
-    pip install reportlab pillow playwright
+    pip install pypdf playwright      # optional: PDF text checks and the browser UI test (reportlab is bundled in the app folder)
     python tests/test_parser.py
     python tests/test_core.py
     python tests/test_local.py

@@ -22,13 +22,9 @@ android {
         }
 
         // Finora's money logic is Python and runs inside the app (Chaquopy). It lives in app/src/main/python.
+        // reportlab (PDF) is copied into that folder too, so nothing is downloaded with pip while building.
         python {
             version '3.11'
-            pip {
-                install 'reportlab==4.2.5'
-                install 'pillow'
-                install 'chardet==5.2.0'
-            }
         }
     }
 
