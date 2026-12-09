@@ -367,17 +367,22 @@ public class MainActivity extends Activity {
             Prefs.setAutoSend(MainActivity.this, false);
         }
 
-        /** "Remind now": sends the message from the SIM if allowed, otherwise opens the messages app with it filled in. Returns "sent", "composer" or "failed". */
+        /** "Remind now": sends the message from the SIM if allowed. If that fails, or there is no permission, the messages app opens with it filled in.
+         *  Returns "sent", "composer" or "failed: reason". */
         @JavascriptInterface
         public String sendSms(final String phone, final String text) {
+            String why = "";
             if (checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-                return SmsSender.send(MainActivity.this, phone, text) ? "sent" : "failed";
+                why = SmsSender.sendWhy(MainActivity.this, phone, text);
+                if (why.isEmpty()) return "sent";
             }
+            String to = SmsSender.clean(phone);
+            if (to.isEmpty()) return "failed: That does not look like a phone number";
             try {
-                startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(phone))).putExtra("sms_body", text));
+                startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(to))).putExtra("sms_body", text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return "composer";
             } catch (Exception e) {
-                return "failed";
+                return "failed: " + (why.isEmpty() ? "No messaging app found" : why);
             }
         }
 
@@ -399,10 +404,34 @@ public class MainActivity extends Activity {
             return "asked";
         }
 
-        /** Runs exactly what a routine runs, so you can check the setup. */
+        /** Opens Samsung's Modes and Routines app. Returns false when this phone does not have it. */
+        @JavascriptInterface
+        public boolean openRoutines() {
+            String[] pk = {"com.samsung.android.app.routines", "com.samsung.android.app.routine"};
+            for (String p : pk) {
+                try {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(p);
+                    if (i != null) {
+                        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                    // try the next one
+                }
+            }
+            return false;
+        }
+
+        /** Tells you what the routine would see: permission, recent messages, bank messages. Nothing is saved. Returns JSON. */
+        @JavascriptInterface
+        public String routineCheck() {
+            return InboxScanner.diagnose(MainActivity.this);
+        }
+
+        /** Runs exactly what a routine runs, but looks back one hour so a test works even right after a real run. */
         @JavascriptInterface
         public void runRoutineTest() {
-            startActivity(new Intent(MainActivity.this, ScanActivity.class));
+            startActivity(new Intent(MainActivity.this, ScanActivity.class).putExtra("test", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
 
         /** Asks Android to put the Quick add widget on the home screen. Returns "asked" or "manual" (add it from the widgets list). */

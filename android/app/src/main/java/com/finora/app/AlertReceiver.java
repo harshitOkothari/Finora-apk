@@ -15,12 +15,14 @@ import java.util.Locale;
 public class AlertReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context ctx, Intent intent) {
+        final boolean hourly = intent != null && intent.getBooleanExtra("hourly", false);
         final PendingResult pending = goAsync();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    check(ctx.getApplicationContext());
+                    if (hourly) remindPeople(ctx.getApplicationContext());       // the hourly tick only sends the few-hours reminders
+                    else check(ctx.getApplicationContext());
                 } catch (Exception ignored) {
                     // we simply try again tomorrow
                 } finally {

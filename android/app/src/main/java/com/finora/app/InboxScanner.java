@@ -19,9 +19,14 @@ final class InboxScanner {
 
     /** Returns how many payments were saved, or -1 when Finora has no permission to read recent messages. */
     static int scan(Context c) {
+        return scan(c, false);
+    }
+
+    /** test = true looks back one hour and ignores the last-run mark (the duplicate guard still stops double entries). */
+    static int scan(Context c, boolean test) {
         if (!allowed(c)) return -1;
         long now = System.currentTimeMillis();
-        long since = Math.max(Prefs.lastScan(c), now - 10 * 60 * 1000L);
+        long since = test ? now - 60 * 60 * 1000L : Math.max(Prefs.lastScan(c), now - 10 * 60 * 1000L);
         int saved = 0;
         long newest = since;
         Cursor cur = null;
@@ -39,7 +44,38 @@ final class InboxScanner {
         } finally {
             if (cur != null) cur.close();
         }
-        Prefs.setLastScan(c, Math.max(newest, now - 1000));
+        if (!test) Prefs.setLastScan(c, Math.max(newest, now - 1000));
         return saved;
+    }
+
+    /** What a routine would see right now, as JSON. Saves nothing. */
+    static String diagnose(Context c) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        Cursor cur = null;
+        try {
+            boolean ok = allowed(c);
+            o.put("allowed", ok);
+            int total = 0, bank = 0;
+            long newestBank = 0;
+            if (ok) {
+                cur = c.getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, new String[]{"address", "body", "date"}, "date > ?",
+                        new String[]{String.valueOf(System.currentTimeMillis() - 60 * 60 * 1000L)}, "date DESC");
+                while (cur != null && cur.moveToNext()) {
+                    total++;
+                    if (SmsFilter.isBankSender(cur.getString(0)) && SmsFilter.isBankMessage(cur.getString(1))) {
+                        bank++;
+                        if (newestBank == 0) newestBank = cur.getLong(2);
+                    }
+                }
+            }
+            o.put("total", total);
+            o.put("bank", bank);
+            o.put("minutes", newestBank == 0 ? -1 : (System.currentTimeMillis() - newestBank) / 60000L);
+        } catch (Throwable e) {
+            try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+        } finally {
+            if (cur != null) cur.close();
+        }
+        return o.toString();
     }
 }

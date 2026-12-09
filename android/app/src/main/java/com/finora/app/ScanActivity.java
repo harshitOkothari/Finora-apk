@@ -17,7 +17,7 @@ public class ScanActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final int saved = InboxScanner.scan(c);
+                final int saved = InboxScanner.scan(c, getIntent().getBooleanExtra("test", false));
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -26,6 +26,8 @@ public class ScanActivity extends Activity {
                         } else if (saved < 0) {
                             Toast.makeText(ScanActivity.this, "Allow Finora to read recent messages: Settings, then Automation", Toast.LENGTH_LONG).show();
                             startActivity(new Intent(ScanActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        } else if (getIntent().getBooleanExtra("test", false)) {
+                            Toast.makeText(ScanActivity.this, "Test done. No new bank message in the last hour, so nothing was added.", Toast.LENGTH_LONG).show();
                         } else {
                             startActivity(new Intent(ScanActivity.this, QuickActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                         }

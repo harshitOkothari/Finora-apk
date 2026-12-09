@@ -90,7 +90,7 @@ ok(call("POST", "/api/people/%d/contact" % rid, {"phone": "+91 98765-43210", "au
 due = call("GET", "/api/reminders/people?days=3")["data"]
 ok(len(due) == 1 and due[0]["name"] == "Ramu" and due[0]["days"] == 2, "Ramu is due in 2 days, so he is in today's list")
 msg = due[0]["text"]
-ok(all(w in msg for w in ("Hello Ramu", "Harshit", "Rs 1,500", "gentle reminder", "Thank you")) and "{" not in msg, "formal message is filled in: " + msg[:60] + "...")
+ok(all(w in msg for w in ("Hello Ramu", "Harshit", "Rs 1,500", "due on", "Thank you")) and "{" not in msg, "formal message is filled in: " + msg[:60] + "...")
 ok(call("GET", "/api/reminders/people?days=1")["data"] == [], "not yet inside a 1-day window")
 call("POST", "/api/reminders/people/sent", {"keys": [due[0]["key"]]})
 ok(call("GET", "/api/reminders/people?days=3")["data"] == [], "once sent, the same reminder is not sent again")
@@ -168,7 +168,9 @@ call("POST", "/api/ledger", {"person": "Kavya", "phone": "+91 98765 00011", "kin
 kv = [x for x in call("GET", "/api/people")["data"] if x["name"] == "Kavya"][0]
 ok(kv["phone"] == "+919876500011", "lending to a picked contact saves their number for reminders")
 call("POST", "/api/ledger", {"person": "Kavya", "phone": "9000000099", "kind": "lent", "amount": 100, "date": T.isoformat()})
-ok([x for x in call("GET", "/api/people")["data"] if x["name"] == "Kavya"][0]["phone"] == "+919876500011", "a later loan never overwrites the saved number")
+ok([x for x in call("GET", "/api/people")["data"] if x["name"] == "Kavya"][0]["phone"] == "9000000099", "a number typed on a later loan replaces the old one (fixes reminders going to the wrong number)")
+call("POST", "/api/ledger", {"person": "Kavya", "kind": "lent", "amount": 100, "date": T.isoformat()})
+ok([x for x in call("GET", "/api/people")["data"] if x["name"] == "Kavya"][0]["phone"] == "9000000099", "a later loan with no number keeps the saved one")
 call("POST", "/api/ledger", {"person": "Tara", "phone": "12", "kind": "lent", "amount": 50, "date": T.isoformat()})
 ok([x for x in call("GET", "/api/people")["data"] if x["name"] == "Tara"][0]["phone"] == "", "a bad number is ignored")
 
@@ -219,4 +221,59 @@ ok(we["empty"] and we["cards"]["total"]["roast"] and we["cards"]["verdict"]["tit
 # nothing in the code needs a newer SQLite than old Android phones have
 src = "".join(open(os.path.join(PYDIR, f)).read() for f in ("core.py", "db.py", "local_api.py"))
 ok(not re.search(r"RETURNING|ON CONFLICT|\bFILTER \(WHERE|\bWINDOW\b|json_|->>", src), "no SQL that old Android SQLite cannot run")
+# ---- message tones, lateness and auto-remind when lending ----
+call("POST", "/api/settings", {"remind_tone": "pro"})
+past9 = (T - dt.timedelta(days=9)).isoformat()
+r = call("POST", "/api/ledger", {"person": "Tone Test", "kind": "lent", "amount": 1000, "date": past9, "due": (T - dt.timedelta(days=2)).isoformat(),
+                                 "phone": "+91 98765 43210", "auto": True, "every": 7, "tone": "friend"})
+ok(r["status"] == 200 and r["data"]["pid"], "lending can switch auto-remind on in one go")
+pp = [x for x in call("GET", "/api/people")["data"] if x["name"] == "Tone Test"][0]
+ok(pp["auto_remind"] == 1 and pp["remind_every"] == 7 and pp["remind_tone"] == "friend" and pp["phone"] == "+919876543210", "lend saved number, interval and tone")
+mf = call("GET", "/api/people/%d/message" % pp["id"])["data"]["text"]
+ok(mf.startswith("Hey Tone Test") and "2 days" in mf and "{" not in mf, "friend tone, 2 days late: " + mf[:70])
+mp = call("GET", "/api/people/%d/message?tone=pro" % pp["id"])["data"]["text"]
+ok(mp.startswith("Hello Tone Test") and "pending for 2 days" in mp, "professional tone on request: " + mp[:60])
+mk = call("GET", "/api/people/%d/message?tone=firm" % pp["id"])["data"]["text"]
+ok("overdue by 2 days" in mk, "strict tone: " + mk[:60])
+db.run("UPDATE ledger SET due=? WHERE person_id=?", ((T - dt.timedelta(days=20)).isoformat(), pp["id"]))
+mk = call("GET", "/api/people/%d/message?tone=firm" % pp["id"])["data"]["text"]
+ok("20 days" in mk and "final reminder" in mk, "the later they are, the firmer the wording gets")
+db.run("UPDATE ledger SET due=? WHERE person_id=?", ((T + dt.timedelta(days=10)).isoformat(), pp["id"]))
+_m = call("GET", "/api/people/%d/message" % pp["id"])["data"]["text"]
+ok("No rush" in _m, "not due yet: the friend tone is relaxed: " + _m)
+ok(call("POST", "/api/ledger", {"person": "Bad Num", "kind": "lent", "amount": 10, "phone": "12ab"})["status"] == 422, "a bad number is refused with a clear message")
+call("POST", "/api/ledger", {"person": "Tone Test", "kind": "lent", "amount": 50, "phone": "98111 22233"})
+ok([x for x in call("GET", "/api/people")["data"] if x["name"] == "Tone Test"][0]["phone"] == "9811122233", "a new number typed for the same person replaces the old one")
+# ---- hourly intervals, quiet hours, smart tone ----
+import unittest.mock as _mock
+hp = call("POST", "/api/ledger", {"person": "Hour Guy", "kind": "lent", "amount": 500, "date": (T - dt.timedelta(days=3)).isoformat(), "phone": "9000011122", "auto": True, "hours": 2, "tone": "auto"})
+hid = hp["data"]["pid"]
+hrow = [x for x in call("GET", "/api/people")["data"] if x["id"] == hid][0]
+ok(hrow["remind_hours"] == 2 and hrow["remind_every"] == 0 and hrow["remind_tone"] == "auto" and hrow["last_reminded_at"], "lend saves an hourly interval and starts the clock now")
+ok(call("POST", "/api/people/%d/contact" % hid, {"phone": "9000011122", "auto": True, "hours": 5})["status"] == 422, "only 1 to 4 hours are allowed")
+_real = dt.datetime
+def _at(h, mins_after_last=0):
+    class FakeDT(_real):
+        @classmethod
+        def now(cls, tz=None):
+            return _real.combine(_real.now().date(), _real.min.time()).replace(hour=h) + dt.timedelta(minutes=mins_after_last)
+    return FakeDT
+def _due_at(h, last_h):
+    db.run("UPDATE people SET last_reminded_at=? WHERE id=?", (_real.combine(_real.now().date(), _real.min.time()).replace(hour=last_h).isoformat(), hid))
+    with _mock.patch.object(core.dt, "datetime", _at(h)):
+        return [x for x in core.people_due(1, 3) if x["pid"] == hid]
+ok(_due_at(13, 12) == [], "1 hour after the last text, a 2-hourly person is not reminded yet")
+ok(len(_due_at(14, 12)) == 1, "2 hours after the last text, the next one is due")
+ok(_due_at(23, 20) == [] and _due_at(6, 2) == [], "nothing is sent between 9 pm and 8 am")
+due_h = _due_at(15, 12)
+ok(due_h and due_h[0]["key"].endswith(":h2"), "hourly reminders use their own key")
+ok(due_h[0]["text"].startswith("Hey Hour Guy") and "{" not in due_h[0]["text"], "smart tone, no due date: friendly: " + due_h[0]["text"][:60])
+for dd, want in ((2, "Hello"), (30, "overdue by")):
+    db.run("UPDATE ledger SET due=? WHERE person_id=?", ((T - dt.timedelta(days=dd)).isoformat(), hid))
+    mm = call("GET", "/api/people/%d/message" % hid)["data"]["text"]
+    ok(want in mm, f"smart tone at {dd} days late: " + mm[:50])
+db.run("UPDATE ledger SET due=? WHERE person_id=?", ((T + dt.timedelta(days=5)).isoformat(), hid))
+ok(call("GET", "/api/people/%d/message" % hid)["data"]["text"].startswith("Hey"), "smart tone starts friendly")
+call("POST", "/api/people/%d/contact" % hid, {"phone": "9000011122", "auto": True, "every": 1})
+ok([x for x in call("GET", "/api/people")["data"] if x["id"] == hid][0]["remind_hours"] == 0, "switching to a daily interval clears the hourly one")
 print("\nALL GOOD")

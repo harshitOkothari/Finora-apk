@@ -156,7 +156,7 @@ def _people_sent(u, a, b, p):
 @route("GET", "/people/{pid}/message")
 def _person_msg(u, a, b, p):
     """The ready-to-send message for one person, plus what they owe right now."""
-    return core.person_message(u, int(p["pid"]))
+    return core.person_message(u, int(p["pid"]), a.get("tone"))
 
 
 @route("POST", "/people/{pid}/interest")

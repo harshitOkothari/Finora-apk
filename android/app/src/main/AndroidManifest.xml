@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- Lets Finora open Samsung's Modes and Routines app from the setup guide. -->
+    <queries>
+        <package android:name="com.samsung.android.app.routines" />
+        <package android:name="com.samsung.android.app.routine" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

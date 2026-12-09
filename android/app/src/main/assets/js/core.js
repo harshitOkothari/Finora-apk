@@ -292,3 +292,9 @@ async function notifyAlerts(list) {
     try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); reg ? reg.showNotification('Finora: ' + a.title, o) : new Notification('Finora: ' + a.title, o); } catch (e) {} }
   localStorage.setItem('nseen', JSON.stringify(seen));
 }
+
+/* a field under the keyboard scrolls into view */
+document.addEventListener('focusin', e => { const t = e.target; if (t && t.matches && t.matches('input,textarea') && t.closest('#sheet')) setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); });
+/* option rows with 2 to 4 short choices share the width equally, so nothing wraps or sits ragged */
+(() => { const fix = () => document.querySelectorAll('.seg:not([data-eq])').forEach(s => { s.dataset.eq = 1; const k = [...s.children]; if (k.length >= 2 && k.length <= 4 && k.every(b => b.textContent.trim().length <= 14)) s.classList.add('eq'); });
+  new MutationObserver(fix).observe(document.body, { childList: true, subtree: true }); fix(); })();

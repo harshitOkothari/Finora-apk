@@ -6,7 +6,7 @@
 
 <link rel="stylesheet" href="/app.css">
 </head>
-<body class="q"><div class="qcard" id="qc"><div class="qhd"><span class="lg"><svg class="mark" width="26" height="26" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#111214"/><rect x=".5" y=".5" width="47" height="47" rx="12.5" fill="none" stroke="#fff" stroke-opacity=".14"/><path d="M19 35V16h14M19 25.5h11" stroke="#F3F3F1" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="35" cy="35" r="3.1" fill="#3DD6A5"/></svg><b>Quick add</b></span><button class="ib" onclick="finish()" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="qb"><p class="mu c" style="padding:30px 0">Loading…</p></div></div>
+<body class="q"><div class="qcard" id="qc"><i class="grab"></i><div class="qhd"><span class="lg"><svg class="mark" width="26" height="26" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#111214"/><rect x=".5" y=".5" width="47" height="47" rx="12.5" fill="none" stroke="#fff" stroke-opacity=".14"/><path d="M19 35V16h14M19 25.5h11" stroke="#F3F3F1" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="35" cy="35" r="3.1" fill="#3DD6A5"/></svg><b>Quick add</b></span><button class="ib" onclick="finish()" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="qb"><p class="mu c" style="padding:30px 0">Loading…</p></div></div>
 <div id="toast"></div>
 <script src="/js/native.js"></script>
 <script>
@@ -31,6 +31,8 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.ta
 async function call(path, body) {
   const r = await fetch('/api/q' + path + (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(KEY), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   if (!r.ok) { let d = 'Something went wrong'; try { d = (await r.json()).detail; } catch (e) {} throw new Error(d === 'bad key' ? 'This link is not valid. Open Finora, then Settings, then “Set up on this phone”.' : d); } return r.json(); }
+const lift = () => { const a = document.activeElement; if (a && a.matches && a.matches('input')) setTimeout(() => a.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
+window.__kbd = lift; document.addEventListener('focusin', () => setTimeout(lift, 280));
 function finish() { if (window.FinoraApp && FinoraApp.close) { FinoraApp.close(); return; } window.close(); setTimeout(() => { location.href = '/'; }, 250); }
 const MODES = { spent: ['Paid to', 'Shop, app or person'], sent: ['Sent to', 'Friend’s name'], got: ['From', 'Who paid you'] };
 async function main() {
@@ -41,7 +43,7 @@ async function main() {
   catch (e) { return $('#qb').innerHTML = `<p class="err c" style="padding:24px 0">${esc(e.message)}</p><button type="button" class="btn" onclick="FinoraApp.openMain()">Open Finora</button>`; }
   const mode0 = x.type === 'credit' ? 'got' : x.person_hint ? 'sent' : 'spent', merchant0 = x.merchant || '';
   let cat = x.category && x.category !== 'Others' ? x.category : '', touched = false, tm, psug = null, pNo = '';
-  $('#qb').innerHTML = `<h2 style="margin:6px 0 10px">${x.editId ? 'Edit payment' : x.amount ? 'New payment' : 'Add a payment'}</h2>${seg('q-mode', [['spent', 'Spent'], ['sent', 'Sent to friend'], ['got', 'Got money']], mode0)}
+  $('#qb').innerHTML = `<h2>${x.editId ? 'Edit payment' : x.amount ? 'New payment' : 'Add a payment'}</h2>${seg('q-mode', [['spent', 'Spent'], ['sent', 'Sent'], ['got', 'Got money']], mode0)}
     <label>Amount</label><div class="amt"><span>₹</span><input id="q-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${fmtAmt(x.amount)}"></div>
     <label id="q-ml">${MODES[mode0][0]}</label><input id="q-mer" value="${esc(x.merchant)}" placeholder="${MODES[mode0][1]}" maxlength="60" autocomplete="off">
     <div class="chips" id="q-chips">${(info.payees || []).slice(0, 5).map(p => `<button type="button" data-n="${esc(p.name)}" data-send="${p.is_send ? 1 : 0}">${esc(p.name)}</button>`).join('')}</div>
@@ -76,5 +78,7 @@ async function main() {
 }
 main();
 </script>
-</body>
+<script>
+  (function () { const go = () => { const a = document.getElementById('q-amt'); if (!a) return setTimeout(go, 60); const fit = () => { a.size = Math.max(1, Math.min((a.value || '').length || 1, 11)); }; a.addEventListener('input', fit); fit(); }; go(); })();
+</script></body>
 </html>

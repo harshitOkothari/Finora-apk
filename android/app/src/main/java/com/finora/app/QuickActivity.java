@@ -39,7 +39,31 @@ public class QuickActivity extends Activity {
                 }
             }
         });
-        setContentView(web);
+        final android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        // The card floats in a see-through window, where Android does not always shrink the page for the keyboard.
+        // So we measure what the keyboard covers ourselves and lift the card above it.
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                android.graphics.Rect r = new android.graphics.Rect();
+                root.getWindowVisibleDisplayFrame(r);
+                int[] at = new int[2];
+                root.getLocationOnScreen(at);
+                int covered = Math.max(0, at[1] + root.getHeight() - r.bottom);
+                if (covered < 120 * getResources().getDisplayMetrics().density) covered = 0;      // not a keyboard
+                if (root.getPaddingBottom() != covered) {
+                    root.setPadding(0, 0, 0, covered);
+                    web.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (web != null) web.evaluateJavascript("window.__kbd && window.__kbd()", null);
+                        }
+                    });
+                }
+            }
+        });
         applySecure();
         int edit = getIntent().getIntExtra("edit", 0);
         web.loadUrl(edit > 0 ? Web.QUICK + "?edit=" + edit : Web.QUICK);

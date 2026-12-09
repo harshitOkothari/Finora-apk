@@ -122,7 +122,8 @@ def public_user(u):
     return {"id": u["id"], "email": u["email"], "name": u["name"], "plan": u["plan"], "goal": float(u["goal"] or 0), "device": u["device"],
             "has_pdf_pw": bool(u["pdf_pw"]), "has_password": bool(u["pw_hash"]), "sms_key": u["sms_key"], "remind_days": u["remind_days"], "email_remind": bool(u["email_remind"]),
             "free_months": FREE_MONTHS, "oldest": oldest_month(u),
-            "remind_msg": (u.get("remind_msg") or "").strip() or DEFAULT_MSG, "default_msg": DEFAULT_MSG}
+            "remind_msg": (u.get("remind_msg") or "").strip() or DEFAULT_MSG, "default_msg": DEFAULT_MSG,
+            "remind_tone": (u.get("remind_tone") or "").strip() or "pro", "tones": TONE_MSG, "tone_names": TONE_NAMES}
 
 
 COMMON_PW = ("password", "12345678", "123456789", "qwertyui", "11111111", "iloveyou", "abcd1234", "qwerty123", "1q2w3e4r", "00000000", "admin123", "welcome1", "letmein1", "finora123", "passw0rd")
@@ -358,7 +359,7 @@ def delete_account(uid, b):
     return {"ok": True}
 
 
-SETTABLE = ("name", "goal", "pdf_pw", "device", "remind_days", "email_remind", "remind_msg")
+SETTABLE = ("name", "goal", "pdf_pw", "device", "remind_days", "email_remind", "remind_msg", "remind_tone")
 
 
 def update_settings(uid, b):
@@ -373,10 +374,14 @@ def update_settings(uid, b):
                 v = 1 if v else 0
             elif k == "name":
                 v = str(v).strip()[:40]
+            elif k == "remind_tone":
+                v = str(v) if str(v) in TONES + ("custom",) else "pro"
             elif k == "remind_msg":
                 v = str(v or "").strip()[:320]
                 if v == DEFAULT_MSG:
                     v = ""
+                if "remind_tone" not in b:      # writing your own message means you want it used; clearing it goes back to Professional
+                    run("UPDATE users SET remind_tone=? WHERE id=?", ("custom" if v else "pro", uid))
             run(f"UPDATE users SET {k}=? WHERE id=?", (v, uid))
     return public_user(me(uid))
 
@@ -712,14 +717,74 @@ DEFAULT_MSG = ("Hello {name}, this is a gentle reminder from {sender} regarding 
                "due on {date}. Kindly arrange the payment at your earliest convenience. Thank you.")
 INTEREST_LINE = " This includes Rs {principal} principal and Rs {interest} interest up to today."
 PHONE_RX = re.compile(r"^\+?\d{10,13}$")
-EVERY_OK = (0, 3, 7, 14, 15, 30)          # days between reminders; 0 = only around the due date
+
+# Message tones. Each tone has one wording per stage, so the text gets firmer the later the person is.
+# stages: early (no date or more than 3 days away), soon (1 to 3 days), due (today), late (1 to 7 days late), later (more than 7 days late)
+TONES = ("friend", "pro", "firm", "auto")
+TONE_NAMES = {"friend": "Friend", "pro": "Professional", "firm": "Strict", "auto": "Smart", "custom": "My own"}
+TONE_MSG = {
+    "friend": {
+        "early": "Hey {name}, {sender} here. Just a small reminder about the Rs {amount} you owe me. No rush, whenever you can.",
+        "soon": "Hey {name}, {sender} here. Rs {amount} is due on {date}. Please keep it ready, thanks!",
+        "due": "Hey {name}, {sender} here. Today is the day for the Rs {amount}. Send it when you get a minute, thanks!",
+        "late": "Hey {name}, {sender} here. The Rs {amount} was due on {date}, it has been {late} days. Can you send it today? Thanks.",
+        "later": "Hey {name}, it has been {late} days since the Rs {amount} was due. I need it back now, please send it today and let me know.",
+    },
+    "pro": {
+        "early": "Hello {name}, this is a gentle reminder from {sender} regarding the pending amount of Rs {amount}. Kindly arrange the payment at your convenience. Thank you.",
+        "soon": "Hello {name}, this is a reminder from {sender} that Rs {amount} is due on {date}. Kindly arrange the payment on time. Thank you.",
+        "due": "Hello {name}, Rs {amount} payable to {sender} is due today ({date}). Kindly make the payment today. Thank you.",
+        "late": "Hello {name}, the payment of Rs {amount} to {sender}, due on {date}, is pending for {late} days. Kindly clear it at the earliest. Thank you.",
+        "later": "Hello {name}, the payment of Rs {amount} to {sender} is overdue by {late} days. Kindly clear it immediately and confirm once done.",
+    },
+    "firm": {
+        "early": "{name}, this is {sender}. Rs {amount} is pending with you. Please plan to repay it on time.",
+        "soon": "{name}, this is {sender}. Rs {amount} falls due on {date}. It must be paid on that date.",
+        "due": "{name}, Rs {amount} is due today. Pay {sender} today without fail.",
+        "late": "{name}, Rs {amount} to {sender} is overdue by {late} days (due {date}). Pay it today.",
+        "later": "{name}, Rs {amount} to {sender} is overdue by {late} days. This is a final reminder: pay in full now or call me today.",
+    },
+}
+# "Smart": friendly while they are on time, professional once late, strict when very late
+TONE_MSG["auto"] = {"early": TONE_MSG["friend"]["early"], "soon": TONE_MSG["friend"]["soon"], "due": TONE_MSG["friend"]["due"],
+                    "late": TONE_MSG["pro"]["late"], "later": TONE_MSG["firm"]["later"]}
+
+
+def norm_phone(v):
+    """One clean form for any phone number typed or picked from contacts: digits only, with a leading + kept. 10-digit Indian numbers stay 10-digit."""
+    s = re.sub(r"[^\d+]", "", str(v or ""))
+    if s.startswith("+"):
+        s = "+" + re.sub(r"\D", "", s)
+    elif s.startswith("00") and len(s) > 12:
+        s = "+" + s[2:]
+    elif len(s) == 12 and s.startswith("91"):
+        s = "+" + s
+    elif len(s) == 11 and s.startswith("0"):
+        s = s[1:]
+    return s
+
+
+def stage_of(left):
+    """left = days until the date (negative once late; None when there is no date)."""
+    if left is None or left > 3:
+        return "early"
+    if left > 0:
+        return "soon"
+    if left == 0:
+        return "due"
+    return "late" if -left <= 7 else "later"
+
+
+EVERY_OK = (0, 1, 2, 3, 4, 7, 14, 15, 30)   # days between reminders; 0 = only around the due date
+HOURS_OK = (0, 1, 2, 3, 4)                   # hours between reminders (instead of days). Texts are never sent between 9 pm and 8 am
+QUIET = (21, 8)
 
 
 def set_contact(uid, pid, b):
     """Save a person's phone number, whether Finora may remind them by itself, and how often."""
     if not q("SELECT 1 FROM people WHERE id=? AND user_id=?", (pid, uid)):
         raise Err(404, "Not found")
-    phone = re.sub(r"[\s\-()]", "", str(b.get("phone") or ""))
+    phone = norm_phone(b.get("phone"))
     if phone and not PHONE_RX.match(phone):
         raise Err(422, "Enter a valid phone number, 10 to 13 digits")
     if b.get("auto") and not phone:
@@ -728,8 +793,19 @@ def set_contact(uid, pid, b):
     every = int(b.get("every") or 0)
     if every not in EVERY_OK:
         raise Err(422, "Choose how often to remind")
-    run("UPDATE people SET phone=?, auto_remind=?, remind_every=? WHERE id=? AND user_id=?", (phone, auto, every, pid, uid))
-    return {"ok": True, "phone": phone, "auto": bool(auto), "every": every}
+    hours = int(b.get("hours") or 0)
+    if hours not in HOURS_OK:
+        raise Err(422, "Choose how often to remind")
+    if hours:
+        every = 0
+    tone = str(b.get("tone") or "")
+    if tone not in TONES + ("custom", ""):
+        tone = ""
+    old = q("SELECT auto_remind, remind_hours FROM people WHERE id=? AND user_id=?", (pid, uid), True)
+    if auto and hours and (not old["auto_remind"] or int(old.get("remind_hours") or 0) != hours):
+        run("UPDATE people SET last_reminded_at=? WHERE id=? AND user_id=?", (dt.datetime.now().isoformat(timespec="seconds"), pid, uid))     # the first hourly text comes one interval from now
+    run("UPDATE people SET phone=?, auto_remind=?, remind_every=?, remind_hours=?, remind_tone=? WHERE id=? AND user_id=?", (phone, auto, every, hours, tone, pid, uid))
+    return {"ok": True, "phone": phone, "auto": bool(auto), "every": every, "hours": hours, "tone": tone}
 
 
 def set_interest(uid, pid, rate, unit):
@@ -766,19 +842,28 @@ def _info(uid, p):
     amount = min(p["emi"], p["balance"]) if p.get("emi_next") and p.get("emi") else p["balance"]
     return {"amount": max(amount, 0), "principal": p["principal"], "interest": p["interest"], "total": max(p["balance"], 0),
             "new_interest": max(new_i, 0), "rate": f"{loan['rate']:g}% per {loan['rate_unit']}" if loan else "", "rate_value": loan["rate"] if loan else 0, "rate_unit": loan["rate_unit"] if loan else "year",
-            "days": (today() - dt.date.fromisoformat(since[:10])).days if since else None, "date": p.get("emi_next") or p.get("due")}
+            "days": (today() - dt.date.fromisoformat(since[:10])).days if since else None, "date": p.get("emi_next") or p.get("due"),
+            "tone": (p.get("remind_tone") or "").strip()}
 
 
-def render_msg(uid, name, info):
-    """Fills the user's message (or the formal default) with the person's name, amounts and date. When interest is running and the message
-    does not mention it, a short line with the principal and interest is added, so the person always sees what they owe and why."""
+def render_msg(uid, name, info, tone=None):
+    """Fills the message with the person's name, amounts and date. The wording follows the tone (friend, professional, strict) and how late the
+    person is. A message you wrote yourself ("My own") is used as typed. When interest is running, a short line with the principal and interest is added."""
     u = me(uid)
-    t = (u.get("remind_msg") or "").strip() or DEFAULT_MSG
+    own = (u.get("remind_msg") or "").strip()
+    tone = tone or info.get("tone") or (u.get("remind_tone") or "").strip() or "pro"
+    date = info["date"]
+    left = (dt.date.fromisoformat(date[:10]) - today()).days if date else None
+    if tone == "custom":
+        t = own or DEFAULT_MSG
+    else:
+        t = TONE_MSG.get(tone, TONE_MSG["pro"])[stage_of(left)]
     if info["interest"] > 0.5 and "{interest}" not in t and "{total}" not in t:
         t += INTEREST_LINE
+    late = max(-left, 0) if left is not None else 0
     vals = {"{name}": name, "{sender}": u["name"] or "me", "{amount}": _n(info["amount"]), "{principal}": _n(info["principal"]), "{interest}": _n(info["interest"]),
             "{total}": _n(info["total"]), "{new_interest}": _n(info["new_interest"]), "{rate}": info["rate"] or "no interest",
-            "{date}": _pretty_date(info["date"]) if info["date"] else _pretty_date(today().isoformat())}
+            "{late}": str(late), "{date}": _pretty_date(date) if date else _pretty_date(today().isoformat())}
     for k, v in vals.items():
         t = t.replace(k, v)
     return t
@@ -795,9 +880,17 @@ def people_due(uid, days=3, auto_only=True):
         if p["balance"] <= 0.5:
             continue
         info = _info(uid, p)
-        date, every = info["date"], int(p.get("remind_every") or 0)
+        date, every, hours = info["date"], int(p.get("remind_every") or 0), int(p.get("remind_hours") or 0)
         left = (dt.date.fromisoformat(date[:10]) - today()).days if date else None
-        if every:
+        now = dt.datetime.now()
+        if hours:
+            if auto_only and (now.hour >= QUIET[0] or now.hour < QUIET[1]):
+                continue                                         # no texts at night
+            since = p.get("last_reminded_at")
+            if since and (now - dt.datetime.fromisoformat(since)).total_seconds() < hours * 3600 - 60:
+                continue
+            key = f"pr{p['id']}:{now:%Y%m%d%H}:h{hours}"
+        elif every:
             start = p.get("last_reminded") or p.get("last") or today().isoformat()
             if (today() - dt.date.fromisoformat(start[:10])).days < every:
                 continue
@@ -823,7 +916,7 @@ def mark_sent(uid, keys):
             run("INSERT INTO notif_log(user_id,k,day) VALUES(?,?,?)", (uid, k, today().isoformat()))
             m = re.match(r"pr(\d+):", k)
             if m:
-                run("UPDATE people SET last_reminded=? WHERE id=? AND user_id=?", (today().isoformat(), int(m.group(1)), uid))
+                run("UPDATE people SET last_reminded=?, last_reminded_at=? WHERE id=? AND user_id=?", (today().isoformat(), dt.datetime.now().isoformat(timespec="seconds"), int(m.group(1)), uid))
     return {"ok": True}
 
 
@@ -942,17 +1035,18 @@ def export_csv(uid, month=None):
     return "\ufeff" + buf.getvalue(), len(rows)
 
 
-def person_message(uid, pid):
+def person_message(uid, pid, tone=None):
     p = next((x for x in people(uid) if x["id"] == pid), None)
     if not p:
         raise Err(404, "Not found")
     info = _info(uid, p)
-    return {"phone": p.get("phone") or "", "text": render_msg(uid, p["name"], info), "principal": info["principal"], "interest": info["interest"],
-            "total": info["total"], "rate": info["rate"], "rate_value": info["rate_value"], "rate_unit": info["rate_unit"], "every": int(p.get("remind_every") or 0), "auto": bool(p.get("auto_remind"))}
+    eff = tone if tone in TONES + ("custom",) else (info["tone"] or (me(uid).get("remind_tone") or "").strip() or "pro")
+    return {"phone": p.get("phone") or "", "tone": eff, "text": render_msg(uid, p["name"], info, eff), "principal": info["principal"], "interest": info["interest"],
+            "total": info["total"], "rate": info["rate"], "rate_value": info["rate_value"], "rate_unit": info["rate_unit"], "every": int(p.get("remind_every") or 0), "hours": int(p.get("remind_hours") or 0), "auto": bool(p.get("auto_remind")), "last_at": p.get("last_reminded_at") or ""}
 
 
 def reminded_now(uid, pid):
-    run("UPDATE people SET last_reminded=? WHERE id=? AND user_id=?", (today().isoformat(), pid, uid))
+    run("UPDATE people SET last_reminded=?, last_reminded_at=? WHERE id=? AND user_id=?", (today().isoformat(), dt.datetime.now().isoformat(timespec="seconds"), pid, uid))
     return {"ok": True}
 
 
@@ -996,10 +1090,16 @@ def add_ledger(uid, e):
         emi_first = valid_date(e["emi_first"]).isoformat()
         due = None
     pid = person_id(uid, e.get("person"))
-    phone = re.sub(r"[\s\-()]", "", str(e.get("phone") or ""))
-    if phone and PHONE_RX.match(phone):                       # e.g. picked from the contacts: keep the number so reminders can be sent
-        run("UPDATE people SET phone=? WHERE id=? AND user_id=? AND COALESCE(phone,'')=''", (phone, pid, uid))
-    return {"id": ins("INSERT INTO ledger(user_id,person_id,kind,amount,date,note,rate,rate_unit,due,emi,emi_first) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    phone = norm_phone(e.get("phone"))
+    if phone and PHONE_RX.match(phone):                       # a number typed here or picked from the contacts replaces the old one, so reminders go to the right place
+        run("UPDATE people SET phone=? WHERE id=? AND user_id=?", (phone, pid, uid))
+    elif phone:
+        raise Err(422, "Enter a valid phone number, 10 to 13 digits")
+    if kind == "lent" and e.get("auto"):
+        every = int(e.get("every") if e.get("every") is not None else 7)
+        set_contact(uid, pid, {"phone": phone or (q("SELECT phone FROM people WHERE id=? AND user_id=?", (pid, uid), True) or {}).get("phone"),
+                               "auto": True, "every": every if every in EVERY_OK else 7, "hours": e.get("hours") or 0, "tone": e.get("tone") or ""})
+    return {"pid": pid, "id": ins("INSERT INTO ledger(user_id,person_id,kind,amount,date,note,rate,rate_unit,due,emi,emi_first) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (uid, pid, kind, amt, date, str(e.get("note") or "")[:100], rate, unit, due, emi, emi_first))}
 
 

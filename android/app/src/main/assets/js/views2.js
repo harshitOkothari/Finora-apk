@@ -5,14 +5,22 @@ const INV_KINDS = [['stocks', 'Stocks'], ['mf', 'Mutual fund'], ['sip', 'SIP'], 
 async function cardsView() {
   cards = await api('/cards');
   const cr = cards.filter(c => c.kind === 'credit'), sum = (l, k) => l.reduce((a, c) => a + (c[k] || 0), 0);
-  const tileC = c => `<button class="card" onclick="cardDetail(${c.id})"><div class="row"><b>${esc(c.name)} <span class="mu">${c.last4 ? '••' + esc(c.last4) : ''}</span></b><span class="mu">${c.kind === 'credit' ? 'Credit' : 'Debit'} ${ic('chev', 14)}</span></div>
-    <div class="grid3"><span>This month<b>${inr(c.month_spent)}</b></span>${c.kind === 'credit' ? `<span>Outstanding<b class="${c.outstanding ? 'neg' : ''}">${inr(c.outstanding)}</b></span><span>Available<b class="pos">${c.available === null ? '—' : inr(c.available)}</b></span>` : ''}</div>
-    ${c.kind === 'credit' && c.credit_limit ? bar(pct(c.outstanding, c.credit_limit), 'var(--c1)', true) : ''}
-    ${c.due_date ? `<p class="${c.days_left <= 5 && c.outstanding ? 'warn' : 'mu'}" style="margin-top:8px">Bill due ${dmy(c.due_date)} · ${when(c.days_left)}</p>` : ''}</button>`;
+  const tileC = c => `<div class="cxw">${cardFace(c, `cardDetail(${c.id})`)}${c.due_date ? `<p class="cx-due ${c.days_left <= 5 && c.outstanding ? 'warn' : 'mu'}">Bill due ${dmy(c.due_date)} · ${when(c.days_left)}</p>` : ''}</div>`;
   return `<header class="top l"><h1>Cards</h1><button class="chip" onclick="cardSheet()">${ic('plus', 14)} Add</button></header>
   ${cr.length ? `<section class="card hero"><span class="hm">Credit cards: spent this month</span><div class="big" data-n="${sum(cr, 'month_spent')}">${inr(sum(cr, 'month_spent'))}</div>
     <div class="grid3"><span>Outstanding<b>${inr(sum(cr, 'outstanding'))}</b></span><span>Available<b>${inr(sum(cr, 'available'))}</b></span><span>Cards<b>${cr.length}</b></span></div></section>` : ''}
   ${cards.map(tileC).join('') || `<div class="empty">${logo(40, false)}<p style="margin-top:6px">Add a card to track limits and bill dates.<br>You can also just save payments without one.</p></div>`}<button class="btn" onclick="cardSheet()">Add card</button>`;
+}
+/* A payment card that looks like one: chip, number, name, and the three figures that matter. */
+function cardFace(c, onclick) {
+  const credit = c.kind === 'credit', tone = credit ? ['ink', 'slate', 'plum'][c.id % 3] : 'moss', used = credit && c.credit_limit ? Math.min(pct(c.outstanding, c.credit_limit), 100) : 0;
+  return `<${onclick ? 'button type="button"' : 'div'} class="pcx t-${tone}" ${onclick ? `onclick="${onclick}"` : ''}>
+    <span class="cx-top"><b>${esc(c.name)}</b><span class="cx-kind">${credit ? 'Credit' : 'Debit'}</span></span>
+    <span class="cx-mid"><i class="cx-chip"></i><svg class="cx-nfc" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 7c2 3 2 7 0 10M12 5c3 4 3 10 0 14M16 3c4 5 4 13 0 18"/></svg></span>
+    <span class="cx-num">••••&nbsp;&nbsp;••••&nbsp;&nbsp;••••&nbsp;&nbsp;${esc(c.last4 || '••••')}</span>
+    <span class="cx-fig"><span><small>This month</small><b>${inr(c.month_spent)}</b></span>${credit ? `<span><small>Outstanding</small><b>${inr(c.outstanding)}</b></span><span><small>Available</small><b>${c.available === null ? '—' : inr(c.available)}</b></span>` : ''}</span>
+    ${credit && c.credit_limit ? `<span class="cx-use"><i style="width:${used}%"></i></span>` : ''}
+  </${onclick ? 'button' : 'div'}>`;
 }
 function cardSheet(c = null, kind = 'credit') {
   const k = c ? c.kind : kind;
@@ -32,8 +40,8 @@ function cardSheet(c = null, kind = 'credit') {
 const delCard = id => ask('Remove this card? Its payments stay, just unlinked.', 'Remove', async () => { await api('/cards/' + id, { method: 'DELETE' }); closeSheet(); render(); });
 async function cardDetail(id) {
   const [c, pay, tx] = await Promise.all([api('/cards').then(l => l.find(x => x.id === id)), api(`/cards/${id}/payments`), api(`/transactions?card_id=${id}&limit=8`)]); if (!c) return;
-  openSheet(`<div class="row"><h3 style="margin:0">${esc(c.name)} ${c.last4 ? '••' + esc(c.last4) : ''}</h3><button class="chip" onclick="cardSheet(${JSON.stringify(c).replace(/"/g, '&quot;')})">${ic('edit', 14)} Edit</button></div>
-    <div class="grid3"><span>This month<b>${inr(c.month_spent)}</b></span><span>Outstanding<b class="neg">${inr(c.outstanding)}</b></span><span>Available<b class="pos">${c.available === null ? '—' : inr(c.available)}</b></span></div>
+  openSheet(`<div class="row" style="margin-bottom:14px"><h3 style="margin:0">Card details</h3><button class="chip" onclick="cardSheet(${JSON.stringify(c).replace(/"/g, '&quot;')})">${ic('edit', 14)} Edit</button></div>
+    ${cardFace(c)}
     ${c.due_date ? `<p class="mu">Next due: <b style="color:var(--tx)">${longDate(c.due_date)}</b> · ${when(c.days_left)}</p>` : ''}
     <button class="btn" onclick="payCard(${id},${Math.round(c.outstanding)})">Record bill payment</button>
     <button class="btn ghost" onclick="reminderSheet({title:'${esc(c.name).replace(/'/g, '')} bill',amount:${Math.round(c.outstanding)}})">${ic('clock', 16)} Remind me</button>
@@ -79,6 +87,22 @@ function planMath(P, rate, unit, E) {
 }
 const addMonthsIso = (iso, k) => { const d = new Date(iso + 'T00:00'), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return d.toLocaleDateString('en-CA'); };
 const swOn = k => { const b = document.querySelector(`[data-sw="${k}"]`); return !!b && b.classList.contains('on'); };
+/* Phone field: country code and number sit in separate boxes, with the person's name above them. */
+const CCS = ['971', '880', '977', '91', '44', '61', '65', '92', '94', '49', '33', '81', '86', '1'];
+function splitPhone(full) {
+  let s = String(full || '').replace(/[^\d+]/g, ''), plus = s.startsWith('+'); s = s.replace(/\D/g, '');
+  if (!s) return { cc: '+91', no: '' };
+  if (plus) { const c = CCS.find(k => s.startsWith(k) && s.length - k.length >= 6); return c ? { cc: '+' + c, no: s.slice(c.length) } : { cc: '+91', no: s }; }
+  if (s.length === 12 && s.startsWith('91')) return { cc: '+91', no: s.slice(2) };
+  if (s.length === 11 && s.startsWith('0')) return { cc: '+91', no: s.slice(1) };
+  return { cc: '+91', no: s };
+}
+const phoneField = (id, full, name) => { const x = splitPhone(full);
+  return `<div class="phf"><div class="phn" id="${id}-nm" ${name ? '' : 'style="display:none"'}><span class="ic" style="width:26px;height:26px;border-radius:9px;font-size:12px;background:var(--card2)">${esc((name || '?')[0]).toUpperCase()}</span><b>${esc(name || '')}</b></div>
+    <div class="phr"><input id="${id}-cc" class="cc" inputmode="tel" maxlength="5" value="${esc(x.cc)}" aria-label="Country code" autocomplete="off"><input id="${id}" class="no" inputmode="tel" maxlength="14" value="${esc(x.no)}" placeholder="98765 43210" autocomplete="off"></div></div>`; };
+const phoneVal = id => { const n = ($('#' + id).value || '').replace(/\D/g, ''); if (!n) return ''; const c = ($('#' + id + '-cc').value || '+91').replace(/\D/g, '') || '91'; return '+' + c + n; };
+const setPhone = (id, full, name) => { const x = splitPhone(full), n = $('#' + id); if (!n) return; n.value = x.no; $('#' + id + '-cc').value = x.cc;
+  const nm = $('#' + id + '-nm'); if (nm && name !== undefined) { nm.style.display = name ? '' : 'none'; nm.querySelector('b').textContent = name; nm.querySelector('.ic').textContent = (name || '?')[0].toUpperCase(); } };
 /* Contacts: start typing a name and your contacts appear; choosing one brings the phone number along, so reminders can be sent without typing it. */
 let CONTACT_TARGET = null;
 function contactPicker(nameId, phoneId) {
@@ -98,27 +122,38 @@ function contactPicker(nameId, phoneId) {
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.allow) { box.style.display = 'none'; CONTACT_TARGET = { nameId, phoneId, retry: true }; return FinoraApp.enableContacts(); }
-    const c = box._list[+b.dataset.i]; inp.value = c.name; inp.dataset.phone = c.phone; if (phoneId && $('#' + phoneId)) $('#' + phoneId).value = c.phone; show([]);
+    const c = box._list[+b.dataset.i]; inp.value = c.name; inp.dataset.phone = c.phone; if (phoneId && $('#' + phoneId)) setPhone(phoneId, c.phone, c.name); show([]);
     const next = $('#l-amt'); if (next && nameId === 'l-name') next.focus();
   });
 }
 window.onContactPicked = (name, phone) => {
   const t = CONTACT_TARGET; if (!t) return;
   const n = $('#' + t.nameId), ph = t.phoneId && $('#' + t.phoneId);
-  if (n && t.nameId !== t.phoneId) { n.value = name; n.dataset.phone = phone; }          // lend sheet: the name field gets the name, the number rides along
-  if (ph) ph.value = phone;                                                             // reminder sheet: only the phone field changes
+  if (n && t.nameId !== t.phoneId) n.value = name;                                      // lend sheet: the name field gets the name, the number field gets the number
+  if (ph) setPhone(t.phoneId, phone, name);                                             // code and number go to their own boxes, the name shows above
   toast(`${name}: number added`);
 };
+const lendPick = b => { $('#l-name').value = b.dataset.n; const q = PPL.find(x => x.name === b.dataset.n); setPhone('l-ph', q && q.phone ? q.phone : '', q ? q.name : b.dataset.n); $('#l-amt').focus(); };
+const TONE_OPTS = [['friend', 'Friend'], ['pro', 'Professional'], ['firm', 'Strict'], ['auto', 'Smart']];
+const EVERY_OPTS = [['h1', '1 hr'], ['h2', '2 hr'], ['h3', '3 hr'], ['h4', '4 hr'], ['d1', 'Daily'], ['d2', '2 days'], ['d3', '3 days'], ['d4', '4 days'], ['d7', 'Weekly'], ['d15', '15 days'], ['d30', 'Monthly'], ['d0', 'Near due']];
+const everyVal = (hours, days) => hours ? 'h' + hours : 'd' + (days || 0);
+const everyBody = id => { const k = segVal(id) || 'd7'; return k[0] === 'h' ? { hours: +k.slice(1), every: 0 } : { hours: 0, every: +k.slice(1) }; };
+const TONE_HINT = '<p class="hint">Friend: casual. Professional: polite and formal. Strict: firm. Smart: friendly while on time, professional when late, strict when very late.</p>';
 function lendSheet(pid = null) {
   const p = pid ? PPL.find(x => x.id === pid) : null;
   openSheet(`<h3>Lend money</h3><label>Who</label><input id="l-name" value="${esc(p ? p.name : '')}" placeholder="Name" maxlength="40" autocomplete="off">
-    ${PPL.length && !p ? `<div class="chips">${PPL.map(q => `<button type="button" data-n="${esc(q.name)}" onclick="$('#l-name').value=this.dataset.n;$('#l-amt').focus()">${esc(q.name)}</button>`).join('')}</div>` : ''}
+    ${PPL.length && !p ? `<div class="chips">${PPL.map(q => `<button type="button" data-n="${esc(q.name)}" onclick="lendPick(this)">${esc(q.name)}</button>`).join('')}</div>` : ''}
     <label>Amount</label>${amtField('l-amt', '')}${amtChips('l-amt')}<label>Lent on</label>${dateField('l-date', today(), false)}
     <div id="l-duew"><label>They will pay back by (optional)</label>${dateInp('l-due', '', 'today')}</div>
     <div style="margin-top:12px"><div class="swrow" style="border-top:1px solid var(--line)"><span><b>Monthly payments</b><p>They pay a fixed amount every month. We remind you each month.</p></span>${sw('l-emi', false)}</div>
       <div id="l-emiw" style="display:none"><label>They pay each month (₹)</label>${amtField('l-pm', '')}<label>First payment on</label>${dateInp('l-first', '', 'today')}</div>
       <div class="swrow"><span><b>Charge interest</b><p>Simple interest on what is still unpaid.</p></span>${sw('l-int', false)}</div>
       <div id="l-intw" style="display:none"><label>Interest rate (%)</label><input id="l-rate" inputmode="decimal" placeholder="e.g. 2" maxlength="5" autocomplete="off"><div style="margin-top:8px">${seg('l-unit', [['month', '% per month'], ['year', '% per year']], 'month')}</div></div></div>
+      <div class="swrow"><span><b>Remind them by SMS</b><p>Finora texts them by itself, so you never have to ask.</p></span>${sw('l-rem', !!(p && p.auto_remind))}</div>
+      <div id="l-remw" style="display:none"><label>Their number</label>${phoneField('l-ph', p ? p.phone || '' : '', p ? p.name : '')}
+        <label>Remind every</label>${seg('l-every', EVERY_OPTS, p && p.auto_remind ? everyVal(p.remind_hours, p.remind_every) : 'd7')}<p class="hint">Hourly texts are never sent between 9 pm and 8 am.</p>
+        <label>Tone of the message</label>${seg('l-tone', TONE_OPTS, (p && p.remind_tone && p.remind_tone !== 'custom' ? p.remind_tone : ME.remind_tone && ME.remind_tone !== 'custom' ? ME.remind_tone : 'pro'))}
+        ${TONE_HINT}</div></div>
     <div class="prev" id="l-prev" style="display:none"></div><button class="btn" id="l-ok" data-ok>Save</button>`);
   const calc = () => { if (!$('#l-emiw')) return;          // the sheet was closed: nothing to update
     const emi = swOn('l-emi'), int = swOn('l-int'); $('#l-emiw').style.display = emi ? '' : 'none'; $('#l-intw').style.display = int ? '' : 'none'; $('#l-duew').style.display = emi ? 'none' : '';
@@ -130,13 +165,17 @@ function lendSheet(pid = null) {
     const days = Math.max(Math.round((new Date(ds.iso) - new Date($('#l-date').dataset.v.slice(0, 10))) / 864e5), 0), i = a * r / 100 * (unit === 'month' ? days / 30 : days / 365);
     show(`If paid on <b>${dmy(ds.iso)}</b>: ${inr(a)} + ${inr(i)} interest = <b>${inr(a + i)}</b>`); };
   SWFN['l-emi'] = SWFN['l-int'] = () => setTimeout(calc, 0);
+  $('#l-name').addEventListener('input', () => { const n = $('#l-name').value.trim(); if ($('#l-ph-nm')) setPhone('l-ph', phoneVal('l-ph'), n); });
+  SWFN['l-rem'] = on => { $('#l-remw').style.display = on ? '' : 'none'; if (on && !FinoraApp.autoSendEnabled() && FinoraApp.enableAutoSend() === 'asked') toast('Allow “Send SMS” so Finora can text them'); };
+  if (p && p.auto_remind) $('#l-remw').style.display = '';
   ['input', 'change', 'click'].forEach(ev => $('#sheet').addEventListener(ev, () => setTimeout(calc, 0))); calc();
-  if (!p) contactPicker('l-name');
+  if (!p) contactPicker('l-name', 'l-ph');
   $('#l-ok').onclick = async () => { try { const person = $('#l-name').value.trim(), amount = num('l-amt'); if (!person) throw new Error('Who did you lend to?'); if (!(amount > 0)) throw new Error('Enter an amount');
     const emiOn = swOn('l-emi'), intOn = swOn('l-int'), rate = intOn ? parseFloat($('#l-rate').value) || 0 : 0; if (intOn && !rate) throw new Error('Enter the interest rate');
     const emi = emiOn ? num('l-pm') : 0; if (emiOn && !(emi > 0)) throw new Error('Enter the monthly amount');
     const first = emiOn ? dateOf('l-first', true, 'date of the first payment') : null, due = emiOn ? null : dateOf('l-due', false);
-    await api('/ledger', { method: 'POST', body: { person, phone: $('#l-name').dataset.phone || '', kind: 'lent', amount, date: $('#l-date').dataset.v.slice(0, 10), due, rate, rate_unit: segVal('l-unit'), emi, emi_first: first } });
+    const rem = swOn('l-rem'), ph = phoneVal('l-ph'); if (rem && !ph) throw new Error('Add their number so Finora can text them');
+    await api('/ledger', { method: 'POST', body: { person, phone: ph, auto: rem, ...everyBody('l-every'), tone: segVal('l-tone'), kind: 'lent', amount, date: $('#l-date').dataset.v.slice(0, 10), due, rate, rate_unit: segVal('l-unit'), emi, emi_first: first } });
     closeSheet(); toast(first ? `Saved. We will remind you before each payment` : due ? `Saved. We will remind you before ${dmy(due)}` : 'Saved'); render(); } catch (e) { toast(e.message); } };
 }
 async function personSheet(id) {
@@ -154,11 +193,13 @@ async function personSheet(id) {
 const oweLine = m => `<div class="owe-box"><span class="mu sm">Right now they owe</span><br><b>${inr(m.principal)}</b> principal${m.interest > 0.005 ? ` + <b>${inr(m.interest)}</b> interest` : ''} = <b>${inr(m.total)}</b>${m.rate ? `<br><span class="mu sm">Interest: ${esc(m.rate)}, on the principal only</span>` : ''}</div>`;
 async function remindPersonSheet(id) {
   const p = PPL.find(x => x.id === id), first = esc(p.name.split(' ')[0]); let m = await api(`/people/${id}/message`);
-  openSheet(`<h3>Remind ${first}</h3><div id="rp-owe">${oweLine(m)}</div>
-    <label>Phone number</label><input id="rp-ph" inputmode="tel" value="${esc(p.phone || '')}" placeholder="98765 43210" maxlength="16" autocomplete="off">
+  const ago = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso).getTime()) / 1000; return s < 3600 ? Math.max(Math.round(s / 60), 1) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' hr ago' : Math.round(s / 86400) + ' days ago'; };
+  openSheet(`<h3>Remind ${first}</h3><div id="rp-owe">${oweLine(m)}</div>${m.last_at ? `<p class="hint">Last text to ${first}: ${ago(m.last_at)}</p>` : ''}
+    <label>Phone number</label>${phoneField('rp-ph', p.phone || '', p.name)}
     <button type="button" class="lnk pickc" id="rp-pick">Pick from contacts</button><p class="hint" id="rp-found" style="display:none"></p>
     <div class="swrow"><span><b>Remind ${first} automatically</b><p>Finora texts ${first} by itself. Turn it off any time, for ${first} only.</p></span>${sw('rpauto', !!p.auto_remind)}</div>
-    <label>How often</label>${seg('rp-every', [['0', 'Near due date'], ['7', 'Weekly'], ['15', '15 days'], ['30', 'Monthly']], m.every)}
+    <label>Tone of the message</label>${seg('rp-tone', TONE_OPTS, m.tone)}${TONE_HINT}
+    <label>Send a message every</label>${seg('rp-every', EVERY_OPTS, everyVal(m.hours, m.every))}<p class="hint">Hourly texts are never sent between 9 pm and 8 am.</p>
     <label>Interest you charge ${first}</label>
     <input id="rp-rate" inputmode="decimal" value="${m.rate_value || ''}" placeholder="e.g. 9 (leave empty for none)" maxlength="5" autocomplete="off">
     <div style="margin-top:8px">${seg('rp-unit', [['year', '% per year'], ['month', '% per month']], m.rate_unit)}</div>
@@ -169,23 +210,24 @@ async function remindPersonSheet(id) {
   CONTACT_TARGET = { nameId: 'rp-ph', phoneId: 'rp-ph' };
   $('#rp-pick').onclick = () => { CONTACT_TARGET = { nameId: 'rp-ph', phoneId: 'rp-ph' }; FinoraApp.pickContact(); };
   if (!p.phone && FinoraApp.contactsEnabled()) {          // the number can come from your contacts by itself
-    try { const hit = JSON.parse(FinoraApp.searchContacts(p.name)).find(c => c.name.toLowerCase() === p.name.toLowerCase()) || JSON.parse(FinoraApp.searchContacts(p.name))[0];
-      if (hit) { $('#rp-ph').value = hit.phone; const f = $('#rp-found'); f.style.display = 'block'; f.textContent = `Found ${hit.name} in your contacts. Check the number, then save with Send now or the switch.`; } } catch (e) {}
+    try { const all = JSON.parse(FinoraApp.searchContacts(p.name)), hit = all.find(c => c.name.toLowerCase() === p.name.toLowerCase()) || (all.length === 1 ? all[0] : null);   // never guess between several people
+      if (hit) { setPhone('rp-ph', hit.phone, hit.name); const f = $('#rp-found'); f.style.display = 'block'; f.textContent = `Found ${hit.name} in your contacts. Check the number, then save with Send now or the switch.`; } } catch (e) {}
   }
-  const save = auto => api(`/people/${id}/contact`, { method: 'POST', body: { phone: $('#rp-ph').value, auto, every: +segVal('rp-every') } }).then(r => { p.phone = r.phone; p.auto_remind = r.auto ? 1 : 0; p.remind_every = r.every; return r; });
-  const refresh = async () => { m = await api(`/people/${id}/message`); $('#rp-owe').innerHTML = oweLine(m); $('#rp-msg').value = m.text; };
+  const save = auto => api(`/people/${id}/contact`, { method: 'POST', body: { phone: phoneVal('rp-ph'), auto, ...everyBody('rp-every'), tone: segVal('rp-tone') } }).then(r => { p.phone = r.phone; p.auto_remind = r.auto ? 1 : 0; p.remind_every = r.every; p.remind_hours = r.hours; p.remind_tone = r.tone; p.phone = r.phone; return r; });
+  const refresh = async () => { m = await api(`/people/${id}/message?tone=${segVal('rp-tone')}`); $('#rp-owe').innerHTML = oweLine(m); $('#rp-msg').value = m.text; };
   SWFN.rpauto = async on => {
     await save(on);
     if (on && !FinoraApp.autoSendEnabled()) { const r = FinoraApp.enableAutoSend(); if (r === 'asked') toast('Allow “Send SMS” so Finora can text them'); }
     toast(on ? `Finora will remind ${p.name.split(' ')[0]} automatically` : `No automatic reminders for ${p.name.split(' ')[0]}`);
   };
+  $('#rp-tone').addEventListener('click', e => { if (e.target.closest('button')) setTimeout(async () => { try { await save(!!p.auto_remind); await refresh(); } catch (x) { toast(x.message); } }, 0); });
   $('#rp-every').addEventListener('click', e => { if (e.target.closest('button')) setTimeout(() => save(!!p.auto_remind).then(() => toast('Saved')).catch(x => toast(x.message)), 0); });
   $('#rp-int').onclick = async () => { try { const r = parseFloat($('#rp-rate').value) || 0; await api(`/people/${id}/interest`, { method: 'POST', body: { rate: r, unit: segVal('rp-unit') } }); await refresh(); toast(r ? `Interest set to ${r}% per ${segVal('rp-unit')}` : 'Interest removed'); } catch (e) { toast(e.message); } };
   $('#rp-send').onclick = async () => {
     const text = $('#rp-msg').value.trim(); if (text.length < 5) return toast('Write a message first');
     try { const r = await save(!!p.auto_remind); if (!r.phone) return toast('Add their phone number'); const how = FinoraApp.sendSms(r.phone, text);
       if (how === 'sent' || how === 'composer') { await api(`/people/${id}/sent`, { method: 'POST', body: {} }); }
-      if (how === 'sent') { toast(`Message sent to ${p.name.split(' ')[0]}`); closeSheet(); } else if (how === 'composer') { toast('Your messages app is open. Press send.'); } else toast('Could not send. Check the number.'); }
+      if (how === 'sent') { toast(`Message sent to ${p.name.split(' ')[0]}`); closeSheet(); } else if (how === 'composer') { toast('Your messages app is open. Press send.'); } else toast(how.replace(/^failed: ?/, '') || 'Could not send'); }
     catch (e) { toast(e.message); } };
 }
 const delEntry = lid => ask('Delete this entry?', 'Delete', async () => { await api('/ledger/' + lid, { method: 'DELETE' }); closeSheet(); toast('Deleted'); render(); });
@@ -251,10 +293,11 @@ function routineGuide() {
   const step = (n, t) => `<div class="step-n"><b class="n">${n}</b><div>${t}</div></div>`;
   openSheet(`<h3>Samsung Modes and Routines</h3><p class="mu">When a bank message arrives, your routine opens Finora, and Finora saves the payment. Names of options can differ a little between One UI versions.</p>
     ${step(1, 'Turn on <b>Samsung Modes and Routines</b> above, and allow SMS when Android asks.')}
+    <button type="button" class="btn ghost small g" style="margin:0 0 6px" onclick="if(!FinoraApp.openRoutines())toast('Modes and Routines was not found on this phone')">Open Modes and Routines</button>
     ${step(2, 'Open <b>Settings → Modes and Routines → Routines → +</b>.')}
     ${step(3, 'Under <b>If</b>, add <b>Notification received</b> (or <b>Message received</b>). Choose the <b>Messages</b> app and the word <b>debited</b>. Make another routine for <b>credited</b>, and one for <b>spent</b> or <b>paid</b>.')}
     ${step(4, 'Under <b>Then</b>, choose <b>Open app or do app action</b> → <b>Finora</b> → <b>Auto-add the latest bank message</b>.')}
-    ${step(5, 'Save it, then press <b>Test the routine</b> here. If a bank message came in the last 10 minutes it is saved, otherwise the small add card opens.')}
+    ${step(5, 'Save it, then press <b>Test the routine</b> here. The test looks at the last hour, shows what Finora can see, and saves any bank message it finds.')}
     <p class="hint mt">Routines cannot start from RCS chat messages, and they run only when the phone is unlocked or the app can open. If a routine ever misses a payment, automatic capture still catches it.</p>
     <button class="btn" onclick="closeSheet()">Done</button>`);
 }
@@ -273,11 +316,25 @@ SWFN.nroast = on => localStorage.setItem('roast', on ? 'on' : 'off');
 SWFN.nauto = on => FinoraApp.setAutoSave(on);
 SWFN.nsecure = on => FinoraApp.setSecure(on);
 SWFN.sendauto = on => { if (on) { if (FinoraApp.enableAutoSend() === 'asked') toast('Allow “Send SMS” in the Android popup'); } else FinoraApp.disableAutoSend(); };
-const SAMPLE = { '{name}': 'Ramu', '{amount}': '1,500', '{date}': '15 Dec 2026' };
-const msgPreview = () => { const t = $('#rm-t'), p = $('#rm-prev'); if (!t || !p) return; p.innerHTML = '<b>Preview</b><br>' + esc(t.value.replace(/\{(name|amount|date)\}/g, m => SAMPLE[m]).replace(/\{sender\}/g, ME.name || 'you')); };
+const SAMPLE = { '{name}': 'Ramu', '{amount}': '1,500', '{date}': '15 Dec 2026', '{late}': '9' };
+const fillSample = t => t.replace(/\{(name|amount|date|late)\}/g, m => SAMPLE[m]).replace(/\{sender\}/g, ME.name || 'you');
+const msgPreview = () => { const p = $('#rm-prev'); if (!p) return; const k = segVal('rm-tone') || 'pro';
+  p.innerHTML = k === 'custom' ? '<b>Preview</b><br>' + esc(fillSample($('#rm-t').value)) : `<b>On time</b><br>${esc(fillSample(ME.tones[k].soon))}<br><br><b>9 days late</b><br>${esc(fillSample(ME.tones[k].later))}`; };
 const insertTag = tag => { const t = $('#rm-t'), a = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, a) + tag + t.value.slice(t.selectionEnd ?? a); t.focus(); t.setSelectionRange(a + tag.length, a + tag.length); msgPreview(); };
-const saveMsg = async () => { try { ME = await api('/settings', { method: 'POST', body: { remind_msg: $('#rm-t').value } }); $('#rm-t').value = ME.remind_msg; msgPreview(); toast('Message saved'); } catch (e) { toast(e.message); } };
-const resetMsg = async () => { $('#rm-t').value = ME.default_msg; await saveMsg(); };
+const saveMsg = async () => { try { const k = segVal('rm-tone'), body = { remind_tone: k }; if (k === 'custom') body.remind_msg = $('#rm-t').value; ME = await api('/settings', { method: 'POST', body }); msgPreview(); toast('Saved'); } catch (e) { toast(e.message); } };
+document.addEventListener('click', e => { if (e.target.closest('#rm-tone')) setTimeout(() => { const o = $('#rm-own'); if (o) o.style.display = segVal('rm-tone') === 'custom' ? 'block' : 'none'; msgPreview(); }, 0); });
+/* Routine test: shows what Finora can see right now, so you know exactly which step is missing. */
+function routineTest() {
+  let r = {}; try { r = JSON.parse(FinoraApp.routineCheck()); } catch (e) { r = { error: 'Could not check' }; }
+  const row = (ok, t, s) => `<div class="chk ${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '!'}</i><span><b>${t}</b><small>${s}</small></span></div>`;
+  openSheet(`<h3>Routine check</h3><p class="mu" style="margin-bottom:6px">This is what a routine would see right now. Nothing is saved by this check.</p>
+    ${row(r.allowed, 'Permission to read recent messages', r.allowed ? 'Allowed' : 'Not allowed yet. Switch on “Samsung Modes and Routines” above.')}
+    ${r.allowed ? row(r.total > 0, 'Messages in the last hour', r.total > 0 ? r.total + ' found' : 'None. Send yourself a test bank-style message, or wait for a real one.') : ''}
+    ${r.allowed ? row(r.bank > 0, 'Bank messages among them', r.bank > 0 ? r.bank + ' found, latest ' + (r.minutes < 1 ? 'just now' : r.minutes + ' min ago') : 'None. Bank messages must be normal SMS from a bank sender, not RCS chat.') : ''}
+    ${r.error ? `<p class="err">${esc(r.error)}</p>` : ''}
+    ${r.allowed ? `<button class="btn" onclick="closeSheet();FinoraApp.runRoutineTest()">Save the bank messages from the last hour</button>` : `<button class="btn" onclick="closeSheet();FinoraApp.enableReadSms()">Allow reading recent messages</button>`}
+    <button class="btn ghost" onclick="closeSheet()">Close</button>`);
+}
 SWFN.npin = on => { if (on) FinoraApp.enablePin(); else FinoraApp.disablePin(); };
 /* inside the Android app: capture bank SMS on the phone itself. No shortcut or routine is needed. */
 function connectNative() {
@@ -309,7 +366,7 @@ async function settingsView() {
   <section class="card"><h3>Automation</h3><p class="mu">Two ways to add bank payments by themselves. Use either, or both: the same payment is never saved twice.</p>
     <button class="kv" onclick="connectNative()"><span><b>Automatic capture</b><br><span class="mu sm">Finora reads each new bank message itself</span></span><span>${ic('chev', 14)}</span></button>
     <div class="swrow" style="border-top:1px solid var(--line);margin-top:10px"><span><b>Samsung Modes and Routines</b><p>A routine opens Finora when a bank message arrives. Finora then reads the last few minutes of messages and keeps only bank alerts.</p></span>${sw('nread', FinoraApp.readSmsEnabled())}</div>
-    <div class="acts" style="margin-top:6px"><button type="button" class="btn lime small g" onclick="routineGuide()">Set up the routine</button><button type="button" class="btn ghost small g" onclick="FinoraApp.runRoutineTest()">Test the routine</button></div>
+    <div class="acts" style="margin-top:6px"><button type="button" class="btn lime small g" onclick="routineGuide()">Set up the routine</button><button type="button" class="btn ghost small g" onclick="routineTest()">Test the routine</button></div>
     <button class="kv" onclick="widgetSheet()" style="margin-top:12px"><span><b>Quick add on your home screen</b><br><span class="mu sm">Widget, side key double press, quick tile</span></span><span>${ic('chev', 14)}</span></button></section>
   <section class="card"><h3>Your Wrap</h3><p class="mu">A story of your week or month: totals, top category, danger day, and a verdict. Saved as a picture if you want to share it.</p>
     <div class="acts"><button type="button" class="btn lime small g" onclick="openWrap('week')">Open this week</button><button type="button" class="btn ghost small g" onclick="openWrap('month')">Open this month</button></div>
@@ -319,10 +376,12 @@ async function settingsView() {
     <div class="swrow"><span><b>Weekly summary</b><p>Every Sunday: what you spent, and where most of it went.</p></span>${sw('nweekly', FinoraApp.smartWeekly())}</div></section>
   <section class="card"><h3>Reminders to people</h3><p class="mu">Finora can text people who owe you money, so you never type the message yourself. Switch it on for each person in their profile.</p>
     <div class="swrow"><span><b>Allow Finora to send these texts</b><p>Sent from your SIM. Your carrier’s normal SMS charges apply.</p></span>${sw('sendauto', FinoraApp.autoSendEnabled())}</div>
-    <label>Your message</label><textarea id="rm-t" rows="5" maxlength="320" oninput="msgPreview()">${esc(u.remind_msg)}</textarea>
-    <div class="chips" style="margin-top:8px">${['{name}', '{amount}', '{date}', '{sender}'].map(t => `<button type="button" onclick="insertTag('${t}')">${t}</button>`).join('')}</div>
-    <p class="hint" id="rm-prev" style="margin-top:10px"></p>
-    <div class="acts"><button type="button" class="btn lime small g" onclick="saveMsg()">Save message</button><button type="button" class="btn ghost small g" onclick="resetMsg()">Use the formal message</button></div></section>
+    <label>Tone for new people</label>${seg('rm-tone', [['friend', 'Friend'], ['pro', 'Professional'], ['firm', 'Strict'], ['auto', 'Smart'], ['custom', 'Mine']], u.remind_tone)}
+    <p class="hint">The wording gets firmer by itself the later someone is. You can change the tone for each person.</p>
+    <div id="rm-own" style="display:${u.remind_tone === 'custom' ? 'block' : 'none'}"><label>Your own message</label><textarea id="rm-t" rows="5" maxlength="320" oninput="msgPreview()">${esc(u.remind_msg)}</textarea>
+      <div class="chips" style="margin-top:8px">${['{name}', '{amount}', '{date}', '{sender}', '{late}'].map(t => `<button type="button" onclick="insertTag('${t}')">${t}</button>`).join('')}</div></div>
+    <div id="rm-prev" class="prev"></div>
+    <div class="acts"><button type="button" class="btn lime small g" onclick="saveMsg()">Save</button></div></section>
   <section class="card"><h3>This phone</h3><div class="swrow" style="border-top:0;padding-top:0"><span><b>Capture bank SMS automatically</b><p>A small card opens after each bank message.</p><button type="button" class="lnk" onclick="connectSheet()">Set up and test</button></span>${sw('nsms', FinoraApp.smsEnabled())}</div>
     <div class="swrow"><span><b>Save payments automatically</b><p>Bank messages become entries on their own. A notification lets you Edit or Undo.</p></span>${sw('nauto', FinoraApp.autoSave())}</div>
     <div class="swrow"><span><b>Reminders when the app is closed</b><p>A check around 9 am for bills and money owed to you.</p><button type="button" class="lnk" onclick="testAlert()">Send a test alert</button></span>${sw('nalerts', FinoraApp.alertsEnabled())}</div>

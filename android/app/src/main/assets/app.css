@@ -336,3 +336,139 @@ body.wrapping{overflow:hidden}
 @keyframes shimmer{to{background-position:-220% 0}}
 .acts2{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.wbtn{flex:1 1 44%;padding:14px;border-radius:14px;border:1px solid #ffffff30;background:#ffffff10;color:#fff;font-weight:600;font-size:15px;position:relative;z-index:7}.wbtn.solid{background:var(--a);border-color:var(--a);color:#0B0C0E}
 @media (prefers-reduced-motion:reduce){#wrap *{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important}}
+
+/* ===== v2 polish: more air, calmer edges, aligned quick card, real-looking cards ===== */
+body{padding:calc(18px + env(safe-area-inset-top)) 20px calc(160px + env(safe-area-inset-bottom));line-height:1.55}
+.top{margin-bottom:22px}.hello{margin-bottom:22px}
+.card{padding:20px;margin-bottom:16px;border-radius:22px;box-shadow:0 1px 2px #1112140a,0 10px 30px #11121408}
+.row:has(>h3){margin-bottom:16px}h3{margin-bottom:14px;font-size:16px}
+h4{margin:30px 0 12px}
+label{margin:20px 0 8px}
+.quick{gap:12px;margin-bottom:18px}.quick button{padding:16px 2px 13px;border-radius:18px;gap:10px}
+.two,.two2{gap:12px}.alerts{gap:10px;margin-bottom:18px}.al{padding:14px 16px;border-radius:18px}
+.tx{padding:15px 0}.kv{padding:17px 0}.swrow{padding:17px 0;gap:18px}.swrow p{margin-top:3px;line-height:1.45}
+.seg{gap:8px}.seg button{padding:10px 14px;border-radius:12px}
+.btn{margin-top:22px;padding:15px;border-radius:16px}.btn.small{padding:13px}
+.acts{gap:12px;margin-top:22px}
+.chips{gap:8px;margin-top:12px}
+.hint{margin-top:8px;line-height:1.55}
+.grid3{gap:10px;margin:16px 0}
+.prev{padding:14px 16px;margin-top:16px;line-height:1.55}
+.legend button,.legend p{padding:8px 0}
+#sheet{padding:14px 20px calc(34px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0}
+.sheet-hd{margin-bottom:6px}
+.lnk{margin:6px 0 12px}
+.sug{margin-top:12px;padding:12px 14px;border-radius:14px}
+.pickc{margin:10px 0 4px}
+.owe-box{padding:15px 16px;margin:14px 0 6px;border-radius:16px;line-height:1.6}
+section.card .mu+.swrow,section.card>.mu{margin-bottom:6px}
+textarea{line-height:1.5}
+
+/* routine check rows */
+.chk{display:flex;gap:14px;align-items:flex-start;padding:15px 0;border-top:1px solid var(--line)}.chk:first-of-type{border-top:0}
+.chk i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;flex:none;margin-top:1px}
+.chk.ok i{background:var(--ac-soft);color:var(--ac-tx)}.chk.no i{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.chk b{display:block;font-weight:600}.chk small{display:block;color:var(--mu);font-size:13px;line-height:1.45;margin-top:2px}
+
+/* quick add card: equal-width buttons, room to breathe */
+body.q{padding:14px}
+.qcard{padding:18px 20px 22px;border-radius:26px}
+.qcard h2{margin:8px 0 16px!important}
+.qcard .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.qcard .seg button{padding:12px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.qcard .catpick .seg,.qcard #q-cardsel{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+.qcard .chips{gap:8px;margin-top:12px}.qcard .chips button{padding:8px 14px}
+.qcard label{margin:18px 0 8px}
+.qcard .amt{padding:4px 18px}
+.qcard #q-mw{margin-top:2px}
+.qfoot{margin:18px -20px -22px;padding:18px 20px 22px}
+.qfoot .btn{margin-top:0}
+
+/* cards that look like cards */
+.cxw{margin-bottom:22px}
+.pcx{display:flex;flex-direction:column;justify-content:space-between;gap:18px;width:100%;aspect-ratio:1.586/1;min-height:196px;padding:20px 22px 18px;border-radius:22px;color:#F4F4F1;text-align:left;position:relative;overflow:hidden;border:1px solid #ffffff1f;
+  box-shadow:0 18px 34px -14px #0008,inset 0 1px 0 #ffffff26;transition:transform .25s var(--ease)}
+button.pcx:active{transform:scale(.985)}
+.pcx::before{content:"";position:absolute;right:-70px;top:-90px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#ffffff22,transparent 65%);pointer-events:none}
+.pcx::after{content:"";position:absolute;left:-40px;bottom:-120px;width:300px;height:300px;border-radius:50%;border:1px solid #ffffff12;box-shadow:0 0 0 34px #ffffff07,0 0 0 70px #ffffff05;pointer-events:none}
+.pcx>*{position:relative;z-index:1}
+.t-ink{background:linear-gradient(135deg,#2A2D33 0%,#14161A 70%)}
+.t-slate{background:linear-gradient(135deg,#34495E 0%,#1B2733 72%)}
+.t-plum{background:linear-gradient(135deg,#4A3A55 0%,#231B2B 72%)}
+.t-moss{background:linear-gradient(135deg,#1F6B55 0%,#0C3A2E 72%)}
+.cx-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.cx-top b{font-size:15px;font-weight:600;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-kind{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.7;flex:none}
+.cx-mid{display:flex;justify-content:space-between;align-items:center}
+.cx-chip{width:42px;height:31px;border-radius:7px;background:linear-gradient(135deg,#E8D9A8,#B99B58);position:relative;display:block;box-shadow:inset 0 0 0 1px #0003}
+.cx-chip::before{content:"";position:absolute;inset:7px 11px;border:1px solid #0000004d;border-radius:3px}
+.cx-chip::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#0000004d}
+.cx-nfc{opacity:.55;transform:rotate(90deg)}
+.cx-num{font:500 16px/1 ui-monospace,"SF Mono",Consolas,monospace;letter-spacing:.06em;opacity:.92}
+.cx-fig{display:flex;justify-content:space-between;gap:10px}.cx-fig small{display:block;font-size:10.5px;opacity:.6;margin-bottom:3px;letter-spacing:.02em}.cx-fig b{font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.cx-fig>span:last-child{text-align:right}.cx-fig>span:nth-child(2):not(:last-child){text-align:center}
+.cx-use{display:block;height:3px;border-radius:3px;background:#ffffff26;overflow:hidden;margin-top:-4px}.cx-use i{display:block;height:100%;background:#3DD6A5;border-radius:3px}
+.cx-due{margin:10px 4px 0;font-size:13px}
+#sheet #l-every,#sheet #l-tone,#sheet #rp-tone,#sheet #rp-every,#sheet #rm-tone{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+#sheet #l-every button,#sheet #l-tone button,#sheet #rp-tone button,#sheet #rp-every button,#sheet #rm-tone button{padding:11px 2px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.cx-fig>span:first-child:last-child{text-align:left}
+
+/* ===== v3: alignment pass ===== */
+.seg.eq{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.seg.eq button{padding:12px 4px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.seg:not(.eq){gap:8px}
+/* text under a title always has air, and a divider never touches buttons above it */
+section.card>h3+.mu,section.card>.row+.mu{margin:-4px 0 16px;line-height:1.55}
+.acts+.swrow,.acts+.kv,.acts+.fold,.seg+.swrow{margin-top:22px}
+.acts{margin-bottom:12px}.phf+.pickc,.phf~.pickc{margin-bottom:14px}
+.swrow:first-of-type{padding-top:0}
+section.card>.kv:last-child,section.card>.swrow:last-child{padding-bottom:2px}
+.kv{min-height:60px}.kv .sm,.kv small{margin-top:4px}
+.kv br{display:none}.kv>span:first-child>b{display:block;margin-bottom:3px}
+/* home */
+.wrapcard{margin:0 0 16px;padding:18px 20px;border-radius:22px}
+.hero{padding:22px}
+.hero .big{margin:8px 0 6px}
+.two .card{padding:18px}.two .card .big{font-size:26px}
+.pbar,.cmp{padding:9px 0}
+.tx .ic{margin-right:2px}
+.top h1{line-height:1.15}.top .hdr-r{gap:10px}
+.av,.bellb{width:42px;height:42px}
+/* sheet titles and close affordance */
+#sheet>h3:first-of-type,#sheet>.row:first-of-type{margin-top:6px}
+#sheet h3{font-size:19px;margin-bottom:16px}
+/* phone field */
+.phf{display:grid;gap:10px}
+.phn{display:flex;align-items:center;gap:10px;padding:2px 2px 0}.phn b{font-size:15px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phr{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px}
+.phr input.cc{text-align:center;font-weight:600;padding:13px 6px;background:var(--card2);letter-spacing:.2px}
+.phr input.no{letter-spacing:.6px;font-variant-numeric:tabular-nums}
+.pickc{display:inline-flex;margin:12px 0 6px}
+/* budgets, settings lists */
+.kv>span:last-child{flex:none}
+.legend{gap:2px}
+
+/* ===== v4: premium quick card ===== */
+.qcard{border:0;border-radius:32px;padding:10px 22px 26px;background:var(--bg);box-shadow:0 30px 80px -20px #000a,0 0 0 1px #ffffff14 inset}
+.grab{display:block;width:40px;height:5px;border-radius:5px;background:var(--line);margin:4px auto 14px;opacity:.9}
+.qhd{margin-bottom:10px}.qhd .ib{background:var(--card2);width:38px;height:38px;border-radius:50%}
+.qcard h2{font-size:25px!important;letter-spacing:-.6px;margin:10px 0 18px!important}
+.qcard .seg{background:var(--card2);padding:4px;border-radius:16px;gap:2px;border:0}
+.qcard .seg button{background:transparent!important;border:0!important;color:var(--mu)!important;border-radius:12px;padding:12px 4px;font-weight:600;box-shadow:none;transition:background .2s,color .2s,box-shadow .2s}
+.qcard .seg button.on{background:var(--card)!important;color:var(--tx)!important;box-shadow:0 1px 2px #0002,0 4px 12px #0001}
+.qcard .catpick .seg,.qcard #q-cardsel{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row}
+.qcard #qb>label:first-of-type{display:block;text-align:center;margin:26px 0 0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.qcard .amt{justify-content:center;background:none;border:0;box-shadow:none!important;padding:2px 0 14px;gap:6px;border-radius:0}
+.qcard .amt span{font:600 34px var(--display);color:var(--mu)}
+.qcard .amt input{width:auto;min-width:1ch;text-align:left;font:650 58px/1.1 var(--display);letter-spacing:-1.5px;padding:2px 0}
+.qcard .amt:focus-within{box-shadow:none}
+.qcard label{margin:20px 0 9px;font-size:12.5px;letter-spacing:.02em}
+.qcard input:not(#q-amt){background:var(--card2);border:1px solid transparent;border-radius:16px;padding:16px 18px;font-size:16px}
+.qcard input:not(#q-amt):focus{background:var(--card);border-color:var(--ac)}
+.qcard .chips button{background:var(--card2);border:0;border-radius:999px;padding:9px 16px;font-size:13.5px;color:var(--tx)}
+.qfoot{margin:22px -22px -26px;padding:18px 22px 26px}
+.qfoot .btn{height:58px;border-radius:20px;font-size:16.5px;letter-spacing:.1px;box-shadow:0 10px 24px -10px #0007}
+/* interval grid in reminder sheets */
+#sheet #l-every,#sheet #rp-every{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}
+#sheet #l-every button,#sheet #rp-every button{padding:12px 2px}
+html[data-theme=dark] .qcard .seg button.on{background:color-mix(in srgb,var(--tx) 16%,var(--card2))!important;box-shadow:0 1px 2px #0006}
+html[data-theme=dark] .qcard .amt span{color:var(--mu)}

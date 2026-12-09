@@ -16,7 +16,9 @@ MIGRATIONS = ["ALTER TABLE ledger ADD COLUMN emi REAL DEFAULT 0", "ALTER TABLE l
               "ALTER TABLE users ADD COLUMN tv INTEGER DEFAULT 0", "ALTER TABLE cards ADD COLUMN carry REAL DEFAULT 0",
               "ALTER TABLE people ADD COLUMN phone TEXT DEFAULT ''", "ALTER TABLE people ADD COLUMN auto_remind INTEGER DEFAULT 0",
               "ALTER TABLE users ADD COLUMN remind_msg TEXT DEFAULT ''",
-              "ALTER TABLE people ADD COLUMN remind_every INTEGER DEFAULT 0", "ALTER TABLE people ADD COLUMN last_reminded TEXT"]
+              "ALTER TABLE people ADD COLUMN remind_every INTEGER DEFAULT 0", "ALTER TABLE people ADD COLUMN last_reminded TEXT",
+              "ALTER TABLE people ADD COLUMN remind_tone TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN remind_tone TEXT DEFAULT 'pro'",
+              "ALTER TABLE people ADD COLUMN remind_hours INTEGER DEFAULT 0", "ALTER TABLE people ADD COLUMN last_reminded_at TEXT"]
 
 
 def set_path(p):
